@@ -1,11 +1,13 @@
 // ============================================
-// main.js — সম্পূর্ণ (Wallet Account No সহ)
+// main.js — সম্পূর্ণ (Hover Dropdown Settings)
 // ============================================
 
 // Global Variables
 let currentUser = null;
 let currentManageType = 'income';
 let savingsSettingsLoadedFor = null;
+window.currentCategoryList = [];
+window.currentWalletList = [];
 
 // ============================================
 // AUTH CHECK & INITIALIZATION
@@ -103,89 +105,179 @@ function activate(button, sectionName) {
 }
 
 // ============================================
-// SETTINGS PAGE
+// HOVER DROPDOWN SETTINGS PAGE
 // ============================================
 function loadSettingsPage() {
   const content = document.getElementById('content');
   if (!content) return;
 
   content.innerHTML = `
+    <style>
+      .settings-wrapper {
+        position: relative;
+        max-width: 600px;
+        margin: 20px auto;
+        font-family: 'SolaimanLipi', sans-serif;
+      }
+      .settings-main-btn {
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        padding: 15px 20px;
+        border-radius: 12px;
+        color: white;
+        font-size: 18px;
+        font-weight: bold;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        user-select: none;
+      }
+      .settings-hover-menu {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        margin-top: 5px;
+        background: rgba(30, 41, 59, 0.95);
+        backdrop-filter: blur(10px);
+        border: 1px solid var(--glass-border);
+        border-radius: 12px;
+        display: none;
+        flex-direction: column;
+        width: 250px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        z-index: 100;
+        overflow: hidden;
+      }
+      /* মাউস আনলেই মেনু ওপেন হবে */
+      .settings-wrapper:hover .settings-hover-menu {
+        display: flex;
+      }
+      .settings-menu-item {
+        padding: 12px 20px;
+        cursor: pointer;
+        color: #e2e8f0;
+        border-bottom: 1px solid rgba(255,255,255,0.05);
+        transition: 0.2s;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .settings-menu-item:hover {
+        background: rgba(59, 130, 246, 0.3);
+        color: white;
+      }
+      
+      /* সাব-মেনু প্যানেল (ক্যাটাগরি বা ওয়ালেট ক্লিক করলে দেখাবে) */
+      .settings-sub-panel {
+        margin-top: 20px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        border-radius: 12px;
+        padding: 20px;
+        display: none;
+      }
+    </style>
+
     <h2 class="titel">সেটিংস</h2>
 
-    <div class="settings-section">
-      <h3 class="settings-title"><i class="fas fa-folder-open"></i> ক্যাটাগরি ও ওয়ালেট ম্যানেজ</h3>
-
-      <div class="manage-tabs">
-        <button class="manage-tab-btn active" data-tab="category" onclick="switchManageTab('category')">ক্যাটাগরি</button>
-        <button class="manage-tab-btn" data-tab="wallet" onclick="switchManageTab('wallet')">ওয়ালেট</button>
+    <div class="settings-wrapper">
+      <!-- মেইন বাটন -->
+      <div class="settings-main-btn">
+        <i class="fas fa-cog"></i> সেটিংস ম্যানেজমেন্ট
+        <i class="fas fa-caret-down" style="margin-left: auto;"></i>
       </div>
 
-      <div id="manage-category-area">
-        <div class="manage-tabs" style="margin-bottom:10px;">
-          <button class="manage-tab-btn active" id="btn-cat-income" onclick="setCategoryType('income')">আয়</button>
-          <button class="manage-tab-btn" id="btn-cat-expense" onclick="setCategoryType('expense')">ব্যয়</button>
+      <!-- হোভার করলে ড্রপডাউন -->
+      <div class="settings-hover-menu">
+        <div class="settings-menu-item" onclick="showSettingsSubPanel('category')">
+          <i class="fas fa-folder-open"></i> ক্যাটাগরি
         </div>
-
-        <input type="text" id="newCategoryInput" class="form-input" placeholder="নতুন ক্যাটাগরির নাম..." />
-        <button id="addCategoryBtn" onclick="addNewCategory()">ক্যাটাগরি যোগ করুন</button>
-        <button id="delCategoryBtn" onclick="deleteSelectedCategory()">সিলেক্ট করা ক্যাটাগরি ডিলিট করুন</button>
-
-        <select id="categoryList" class="form-input" size="5" style="height:auto; margin-top:10px;"></select>
+        <div class="settings-menu-item" onclick="showSettingsSubPanel('wallet')">
+          <i class="fas fa-wallet"></i> ওয়ালেট
+        </div>
       </div>
-
-      <div id="manage-wallet-area" style="display:none;">
-        <input type="text" id="newWalletInput" class="form-input" placeholder="নতুন ওয়ালেটের নাম..." />
-        <input type="text" id="newWalletAccountInput" class="form-input" placeholder="অ্যাকাউন্ট নম্বর (যেমন: 01712345678)" style="margin-top:8px;" />
-        <button id="addWalletBtn" onclick="addNewWallet()">ওয়ালেট যোগ করুন</button>
-        <button id="delWalletBtn" onclick="deleteSelectedWallet()">সিলেক্ট করা ওয়ালেট ডিলিট করুন</button>
-        <button id="updWalletBtn" onclick="updateWalletAccount()" style="background:#3b82f6; color:white; margin-top:6px;">সিলেক্ট করা ওয়ালেটের অ্যাকাউন্ট নম্বর আপডেট</button>
-
-        <select id="walletList" class="form-input" size="5" style="height:auto; margin-top:10px;"></select>
-      </div>
-
-      <p id="statusMsg"></p>
     </div>
+
+    <!-- ক্যাটাগরি প্যানেল -->
+    <div id="subPanel-category" class="settings-sub-panel">
+      <h3 style="color: white; margin-bottom: 15px;">ক্যাটাগরি ম্যানেজ</h3>
+      
+      <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+        <button class="manage-tab-btn active" id="btn-cat-income" onclick="setCategoryType('income')" style="flex: 1; padding: 8px; border-radius: 6px; border: none; background: #4caf50; color: white; cursor: pointer; font-weight: bold;">আয়</button>
+        <button class="manage-tab-btn" id="btn-cat-expense" onclick="setCategoryType('expense')" style="flex: 1; padding: 8px; border-radius: 6px; border: none; background: rgba(255,255,255,0.1); color: white; cursor: pointer; font-weight: bold;">ব্যয়</button>
+      </div>
+
+      <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+        <input type="text" id="newCategoryInput" class="form-input" placeholder="নতুন ক্যাটাগরির নাম..." style="flex: 1; padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.2); color: white;" />
+        <button onclick="addNewCategory()" style="padding: 10px 15px; border-radius: 8px; border: none; background: #3b82f6; color: white; cursor: pointer; font-weight: bold;"><i class="fas fa-plus"></i> যোগ</button>
+      </div>
+
+      <div id="categoryListContainer" style="display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto;">
+        <!-- লিস্ট -->
+      </div>
+    </div>
+
+    <!-- ওয়ালেট প্যানেল -->
+    <div id="subPanel-wallet" class="settings-sub-panel">
+      <h3 style="color: white; margin-bottom: 15px;">ওয়ালেট ম্যানেজ</h3>
+      
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px;">
+        <input type="text" id="newWalletInput" class="form-input" placeholder="নতুন ওয়ালেটের নাম (যেমন: Bkash)..." style="padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.2); color: white;" />
+        <input type="text" id="newWalletAccountInput" class="form-input" placeholder="অ্যাকাউন্ট নম্বর (যেমন: 01712345678)..." style="padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.2); color: white;" />
+        <button onclick="addNewWallet()" style="padding: 10px; border-radius: 8px; border: none; background: #3b82f6; color: white; cursor: pointer; font-weight: bold;"><i class="fas fa-plus"></i> ওয়ালেট যোগ করুন</button>
+      </div>
+
+      <div id="walletListContainer" style="display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto;">
+        <!-- লিস্ট -->
+      </div>
+    </div>
+
+    <p id="statusMsg" style="text-align: center; margin-top: 15px; font-weight: bold;"></p>
   `;
+
+  // প্যানেল লুকানো অবস্থায় শুরু হবে
+  document.getElementById('subPanel-category').style.display = 'none';
+  document.getElementById('subPanel-wallet').style.display = 'none';
 
   loadCategoriesToSelect();
   loadWalletsToSelect();
 }
 
-// ম্যানেজ ট্যাব
-window.switchManageTab = function (tab) {
-  const tabBtns = document.querySelectorAll('.manage-tabs .manage-tab-btn[data-tab]');
-  tabBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
-
-  const categoryArea = document.getElementById('manage-category-area');
-  const walletArea = document.getElementById('manage-wallet-area');
-
-  if (tab === 'category') {
-    if (categoryArea) categoryArea.style.display = 'block';
-    if (walletArea) walletArea.style.display = 'none';
+// 🆕 ক্লিক করলে যে প্যানেলটি ওপেন হবে
+window.showSettingsSubPanel = function(type) {
+  const catPanel = document.getElementById('subPanel-category');
+  const walPanel = document.getElementById('subPanel-wallet');
+  
+  if (type === 'category') {
+    catPanel.style.display = 'block';
+    walPanel.style.display = 'none';
   } else {
-    if (categoryArea) categoryArea.style.display = 'none';
-    if (walletArea) walletArea.style.display = 'block';
+    catPanel.style.display = 'none';
+    walPanel.style.display = 'block';
   }
 };
 
+// ============================================
+// TAB & TYPE SWITCHER
+// ============================================
 window.setCategoryType = function (type) {
   currentManageType = type;
   const btnIncome = document.getElementById('btn-cat-income');
   const btnExpense = document.getElementById('btn-cat-expense');
-  if (btnIncome) btnIncome.classList.toggle('active', type === 'income');
-  if (btnExpense) btnExpense.classList.toggle('active', type === 'expense');
+  if (btnIncome) btnIncome.style.background = (type === 'income') ? '#4caf50' : 'rgba(255,255,255,0.1)';
+  if (btnExpense) btnExpense.style.background = (type === 'expense') ? '#ef4444' : 'rgba(255,255,255,0.1)';
   loadCategoriesToSelect();
 };
 
 // ============================================
-// CATEGORY FUNCTIONS
+// CATEGORY FUNCTIONS (Add, Edit, Delete)
 // ============================================
 async function loadCategoriesToSelect() {
-  const categoryList = document.getElementById('categoryList');
-  if (!categoryList) return;
-  if (!currentUser) return;
+  const container = document.getElementById('categoryListContainer');
+  if (!container || !currentUser) return;
 
-  categoryList.innerHTML = '<option value="">লোড হচ্ছে...</option>';
+  container.innerHTML = '<p style="color:#aaa; text-align:center;">লোড হচ্ছে...</p>';
 
   try {
     const snapshot = await firebase.firestore()
@@ -194,23 +286,30 @@ async function loadCategoriesToSelect() {
       .where("type", "==", currentManageType)
       .get();
 
-    categoryList.innerHTML = '';
-    if (snapshot.empty) {
-      categoryList.innerHTML = '<option value="">কোনো ক্যাটাগরি নেই</option>';
+    window.currentCategoryList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    window.currentCategoryList.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
+
+    container.innerHTML = '';
+    if (window.currentCategoryList.length === 0) {
+      container.innerHTML = '<p style="color:#aaa; text-align:center;">কোনো ক্যাটাগরি নেই।</p>';
       return;
     }
 
-    snapshot.docs
-      .sort((a, b) => (a.data().name || '').localeCompare(b.data().name || '', 'bn-BD'))
-      .forEach(doc => {
-        const opt = document.createElement('option');
-        opt.value = doc.id;
-        opt.textContent = doc.data().name || '—';
-        categoryList.appendChild(opt);
-      });
+    window.currentCategoryList.forEach(cat => {
+      const div = document.createElement('div');
+      div.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px;";
+      div.innerHTML = `
+        <span style="color: white; font-size: 16px;">${cat.name}</span>
+        <div style="display: flex; gap: 8px;">
+          <button onclick="editCategory('${cat.id}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
+          <button onclick="deleteCategory('${cat.id}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
+        </div>
+      `;
+      container.appendChild(div);
+    });
   } catch (err) {
-    console.error("Category load error:", err);
-    categoryList.innerHTML = '<option value="">লোড করতে সমস্যা</option>';
+    console.error(err);
+    container.innerHTML = '<p style="color:red; text-align:center;">লোড করতে সমস্যা হয়েছে।</p>';
   }
 }
 
@@ -218,8 +317,6 @@ async function addNewCategory() {
   if (!currentUser) return;
   const input = document.getElementById('newCategoryInput');
   const statusEl = document.getElementById('statusMsg');
-  if (!input) return;
-
   const name = input.value.trim();
   if (!name) return alert('ক্যাটাগরির নাম দিন!');
 
@@ -232,70 +329,59 @@ async function addNewCategory() {
       .get();
 
     if (!existing.empty) {
-      if (statusEl) {
-        statusEl.textContent = '⚠️ এই নামে ইতিমধ্যে ক্যাটাগরি আছে।';
-        statusEl.style.color = '#dc2626';
-      }
+      statusEl.textContent = '⚠️ এই নামে ক্যাটাগরি আছে!';
+      statusEl.style.color = '#f59e0b';
       return;
     }
 
     await firebase.firestore()
       .collection("users").doc(currentUser.uid)
       .collection("categories")
-      .add({
-        name: name,
-        type: currentManageType,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
+      .add({ name: name, type: currentManageType, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
 
     input.value = '';
-    if (statusEl) {
-      statusEl.textContent = '✅ ক্যাটাগরি যোগ হয়েছে।';
-      statusEl.style.color = '#059669';
-    }
+    statusEl.textContent = '✅ ক্যাটাগরি যোগ হয়েছে।';
+    statusEl.style.color = '#10b981';
     loadCategoriesToSelect();
   } catch (err) {
-    console.error("Add category error:", err);
-    alert('ক্যাটাগরি যোগ করতে সমস্যা হয়েছে!');
+    alert('সমস্যা হয়েছে!');
   }
 }
 
-async function deleteSelectedCategory() {
-  if (!currentUser) return;
-  const select = document.getElementById('categoryList');
-  const statusEl = document.getElementById('statusMsg');
-  if (!select) return;
-
-  const docId = select.value;
-  if (!docId) return alert('ডিলিট করার জন্য ক্যাটাগরি সিলেক্ট করুন!');
-
-  if (!confirm('আপনি কি নিশ্চিতভাবে এই ক্যাটাগরিটি ডিলিট করতে চান?')) return;
-
+async function editCategory(id) {
+  const cat = window.currentCategoryList.find(c => c.id === id);
+  if (!cat) return;
+  const newName = prompt('নতুন নাম লিখুন:', cat.name);
+  if (!newName || newName.trim() === '' || newName.trim() === cat.name) return;
+  
   try {
-    await firebase.firestore()
-      .collection("users").doc(currentUser.uid)
-      .collection("categories").doc(docId).delete();
-
-    if (statusEl) {
-      statusEl.textContent = '❌ ক্যাটাগরি ডিলিট হয়েছে।';
-      statusEl.style.color = '#dc2626';
-    }
+    await firebase.firestore().collection("users").doc(currentUser.uid)
+      .collection("categories").doc(id).update({ name: newName.trim() });
     loadCategoriesToSelect();
   } catch (err) {
-    console.error("Delete category error:", err);
+    alert('এডিট করতে সমস্যা হয়েছে!');
+  }
+}
+
+async function deleteCategory(id) {
+  if (!confirm('আপনি কি নিশ্চিতভাবে এই ক্যাটাগরিটি ডিলিট করতে চান?')) return;
+  try {
+    await firebase.firestore().collection("users").doc(currentUser.uid)
+      .collection("categories").doc(id).delete();
+    loadCategoriesToSelect();
+  } catch (err) {
     alert('ডিলিট করতে সমস্যা হয়েছে!');
   }
 }
 
 // ============================================
-// WALLET FUNCTIONS
+// WALLET FUNCTIONS (Add, Edit, Delete)
 // ============================================
 async function loadWalletsToSelect() {
-  const walletList = document.getElementById('walletList');
-  if (!walletList) return;
-  if (!currentUser) return;
+  const container = document.getElementById('walletListContainer');
+  if (!container || !currentUser) return;
 
-  walletList.innerHTML = '<option value="">লোড হচ্ছে...</option>';
+  container.innerHTML = '<p style="color:#aaa; text-align:center;">লোড হচ্ছে...</p>';
 
   try {
     const snapshot = await firebase.firestore()
@@ -303,37 +389,44 @@ async function loadWalletsToSelect() {
       .collection("wallets")
       .get();
 
-    walletList.innerHTML = '';
-    if (snapshot.empty) {
-      walletList.innerHTML = '<option value="">কোনো ওয়ালেট নেই</option>';
+    window.currentWalletList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    window.currentWalletList.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
+
+    container.innerHTML = '';
+    if (window.currentWalletList.length === 0) {
+      container.innerHTML = '<p style="color:#aaa; text-align:center;">কোনো ওয়ালেট নেই।</p>';
       return;
     }
 
-    snapshot.docs
-      .sort((a, b) => (a.data().name || '').localeCompare(b.data().name || '', 'bn-BD'))
-      .forEach(doc => {
-        const wd = doc.data();
-        const opt = document.createElement('option');
-        opt.value = doc.id;
-        const accText = wd.accountNo ? ` — ${wd.accountNo}` : '';
-        opt.textContent = (wd.name || '—') + accText;
-        walletList.appendChild(opt);
-      });
+    window.currentWalletList.forEach(wallet => {
+      const div = document.createElement('div');
+      div.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px;";
+      const accText = wallet.accountNo ? `অ্যাকাউন্ট: ${wallet.accountNo}` : 'অ্যাকাউন্ট নম্বর নেই';
+      div.innerHTML = `
+        <div style="display: flex; flex-direction: column; color: white;">
+          <span style="font-size: 16px; font-weight: bold;">${wallet.name}</span>
+          <span style="font-size: 12px; color: #ccc;">${accText}</span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button onclick="editWallet('${wallet.id}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
+          <button onclick="deleteWallet('${wallet.id}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
+        </div>
+      `;
+      container.appendChild(div);
+    });
   } catch (err) {
-    console.error("Wallet load error:", err);
-    walletList.innerHTML = '<option value="">লোড করতে সমস্যা</option>';
+    console.error(err);
+    container.innerHTML = '<p style="color:red; text-align:center;">লোড করতে সমস্যা হয়েছে।</p>';
   }
 }
 
 async function addNewWallet() {
   if (!currentUser) return;
-  const input = document.getElementById('newWalletInput');
-  const accountInput = document.getElementById('newWalletAccountInput');
+  const nameInput = document.getElementById('newWalletInput');
+  const accInput = document.getElementById('newWalletAccountInput');
   const statusEl = document.getElementById('statusMsg');
-  if (!input) return;
-
-  const name = input.value.trim();
-  const accountNo = accountInput ? accountInput.value.trim() : '';
+  const name = nameInput.value.trim();
+  const accountNo = accInput.value.trim();
 
   if (!name) return alert('ওয়ালেটের নাম দিন!');
 
@@ -345,89 +438,52 @@ async function addNewWallet() {
       .get();
 
     if (!existing.empty) {
-      if (statusEl) {
-        statusEl.textContent = '⚠️ এই নামে ইতিমধ্যে ওয়ালেট আছে।';
-        statusEl.style.color = '#dc2626';
-      }
+      statusEl.textContent = '⚠️ এই নামে ওয়ালেট আছে!';
+      statusEl.style.color = '#f59e0b';
       return;
     }
 
-    await firebase.firestore()
-      .collection("users").doc(currentUser.uid)
+    await firebase.firestore().collection("users").doc(currentUser.uid)
       .collection("wallets")
-      .add({
-        name: name,
-        accountNo: accountNo,
-        balance: 0,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
+      .add({ name: name, accountNo: accountNo, balance: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
 
-    input.value = '';
-    if (accountInput) accountInput.value = '';
-    if (statusEl) {
-      statusEl.textContent = '✅ ওয়ালেট যোগ হয়েছে।';
-      statusEl.style.color = '#059669';
-    }
+    nameInput.value = '';
+    accInput.value = '';
+    statusEl.textContent = '✅ ওয়ালেট যোগ হয়েছে।';
+    statusEl.style.color = '#10b981';
     loadWalletsToSelect();
   } catch (err) {
-    console.error("Add wallet error:", err);
-    alert('ওয়ালেট যোগ করতে সমস্যা হয়েছে!');
+    alert('সমস্যা হয়েছে!');
   }
 }
 
-async function deleteSelectedWallet() {
-  if (!currentUser) return;
-  const select = document.getElementById('walletList');
-  const statusEl = document.getElementById('statusMsg');
-  if (!select) return;
-
-  const docId = select.value;
-  if (!docId) return alert('ডিলিট করার জন্য ওয়ালেট সিলেক্ট করুন!');
-
-  if (!confirm('আপনি কি নিশ্চিতভাবে এই ওয়ালেটটি ডিলিট করতে চান?')) return;
-
-  try {
-    await firebase.firestore()
-      .collection("users").doc(currentUser.uid)
-      .collection("wallets").doc(docId).delete();
-
-    if (statusEl) {
-      statusEl.textContent = '❌ ওয়ালেট ডিলিট হয়েছে।';
-      statusEl.style.color = '#dc2626';
-    }
-    loadWalletsToSelect();
-  } catch (err) {
-    console.error("Delete wallet error:", err);
-    alert('ডিলিট করতে সমস্যা হয়েছে!');
-  }
-}
-
-// 🆕 বিদ্যমান ওয়ালেটে অ্যাকাউন্ট নম্বর আপডেট
-async function updateWalletAccount() {
-  if (!currentUser) return;
-  const select = document.getElementById('walletList');
-  const statusEl = document.getElementById('statusMsg');
-  if (!select || !select.value) return alert('ওয়ালেট সিলেক্ট করুন!');
-
-  const docId = select.value;
-  const newAcc = prompt('নতুন অ্যাকাউন্ট নম্বর লিখুন:');
+async function editWallet(id) {
+  const wallet = window.currentWalletList.find(w => w.id === id);
+  if (!wallet) return;
+  
+  const newName = prompt('ওয়ালেটের নতুন নাম লিখুন:', wallet.name);
+  if (newName === null || newName.trim() === '') return;
+  
+  const newAcc = prompt('নতুন অ্যাকাউন্ট নম্বর লিখুন:', wallet.accountNo || '');
   if (newAcc === null) return;
-  const trimmed = newAcc.trim();
 
   try {
-    await firebase.firestore()
-      .collection("users").doc(currentUser.uid)
-      .collection("wallets").doc(docId)
-      .update({ accountNo: trimmed });
-
-    if (statusEl) {
-      statusEl.textContent = '✅ অ্যাকাউন্ট নম্বর আপডেট হয়েছে!';
-      statusEl.style.color = '#059669';
-    }
+    await firebase.firestore().collection("users").doc(currentUser.uid)
+      .collection("wallets").doc(id).update({ name: newName.trim(), accountNo: newAcc.trim() });
     loadWalletsToSelect();
   } catch (err) {
-    console.error("Update wallet account error:", err);
-    alert('আপডেটে সমস্যা হয়েছে!');
+    alert('এডিট করতে সমস্যা হয়েছে!');
+  }
+}
+
+async function deleteWallet(id) {
+  if (!confirm('আপনি কি নিশ্চিতভাবে এই ওয়ালেটটি ডিলিট করতে চান?')) return;
+  try {
+    await firebase.firestore().collection("users").doc(currentUser.uid)
+      .collection("wallets").doc(id).delete();
+    loadWalletsToSelect();
+  } catch (err) {
+    alert('ডিলিট করতে সমস্যা হয়েছে!');
   }
 }
 
@@ -448,11 +504,7 @@ async function loadSavingsSettings(uid) {
     const data = (userDoc.exists && userDoc.data()) || {};
     isSavingsEnabled = data.savingsEnabled !== undefined ? data.savingsEnabled : true;
   } catch (firestoreErr) {
-    console.error('Firestore load error:', {
-      code: firestoreErr?.code,
-      message: firestoreErr?.message,
-      stack: firestoreErr?.stack
-    });
+    console.error('Firestore load error:', firestoreErr);
   }
 
   toggle.checked = isSavingsEnabled;
@@ -460,8 +512,6 @@ async function loadSavingsSettings(uid) {
   try {
     if (typeof updateSavingsUI === 'function') {
       updateSavingsUI(isSavingsEnabled, uid);
-    } else {
-      console.warn('updateSavingsUI is not defined — skipping');
     }
   } catch (uiErr) {
     console.error('updateSavingsUI error:', uiErr);
@@ -477,10 +527,7 @@ async function loadSavingsSettings(uid) {
         updateSavingsUI(newStatus, uid);
       }
     } catch (err) {
-      console.error('Savings toggle update error:', {
-        code: err?.code,
-        message: err?.message
-      });
+      console.error('Savings toggle update error:', err);
       toggle.checked = !newStatus;
       alert("সেভিংস সেটিং আপডেটে সমস্যা হয়েছে!");
     }
@@ -524,12 +571,7 @@ async function checkTodaySavingFromTransactions(uid) {
       totalSnapshot = await transactionsRef.where("category", "==", "সঞ্চয়").get();
     } catch (indexErr) {
       if (indexErr?.code === 'failed-precondition') {
-        console.warn(
-          '⚠️ Firestore composite index needed. Firebase Console-এ এই index তৈরি করুন:\n' +
-          'Collection: transactions (subcollection)\n' +
-          'Fields: category (Ascending), date (Ascending)\n' +
-          'Error link:', indexErr?.message
-        );
+        console.warn('⚠️ Firestore composite index needed.');
       }
       throw indexErr;
     }
@@ -588,8 +630,7 @@ async function checkTodaySavingFromTransactions(uid) {
               lastTransferredCount: nextTransferMilestone
             });
 
-            alert('সফলভাবে ওয়ালেটে ট্রান্সফার হয়েছে! সেভিংস এখন ০ টাকা।');
-
+            alert('সফলভাবে ওয়ালেটে ট্রান্সফার হয়েছে!');
             const activeNav = document.querySelector('.menu-button.active');
             if (activeNav && activeNav.id === 'nav-dashboard' && typeof loadDashboardSummary === 'function') {
               loadDashboardSummary();
@@ -610,17 +651,11 @@ async function checkTodaySavingFromTransactions(uid) {
     } else {
       const todayDayNumber = dayCount + 1;
       const todaySavingAmount = 2 * todayDayNumber - 1;
-
       statusDiv.className = 'warning';
       statusDiv.innerHTML = `<div class="scroll-text">⚠️ ${todayFormattedForMsg} তারিখে সঞ্চয় জমা হয়নি। আজকের সঞ্চয়: <strong>${convertToBanglaNumber(todaySavingAmount)}</strong> টাকা।</div>`;
     }
   } catch (error) {
-    console.error("সঞ্চয় চেক সমস্যা:", {
-      name: error?.name,
-      code: error?.code,
-      message: error?.message,
-      stack: error?.stack
-    });
+    console.error("সঞ্চয় চেক সমস্যা:", error);
   }
 }
 
