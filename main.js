@@ -1,11 +1,11 @@
 // ============================================
-// main.js — সম্পূর্ণ সংশোধিত
+// main.js — সম্পূর্ণ (Wallet Account No সহ)
 // ============================================
 
 // Global Variables
 let currentUser = null;
 let currentManageType = 'income';
-let savingsSettingsLoadedFor = null; // 🔧 flag দিয়ে duplicate load প্রতিরোধ
+let savingsSettingsLoadedFor = null;
 
 // ============================================
 // AUTH CHECK & INITIALIZATION
@@ -17,7 +17,6 @@ firebase.auth().onAuthStateChanged(user => {
   }
   currentUser = user;
 
-  // DOM প্রস্তুত হলে dashboard activate
   const initDashboard = () => {
     const dashBtn = document.getElementById('nav-dashboard');
     if (dashBtn && typeof activate === 'function') {
@@ -36,7 +35,6 @@ firebase.auth().onAuthStateChanged(user => {
 });
 
 document.addEventListener('DOMContentLoaded', function () {
-  // Summary Cards Animation
   const cards = document.querySelectorAll('.summary-card');
   cards.forEach((card, index) => {
     setTimeout(() => {
@@ -45,7 +43,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }, 300 * index);
   });
 
-  // Navigation Menu Listeners
   const navMap = {
     'nav-dashboard': 'ড্যাশবোর্ড',
     'nav-forms': 'ফর্মস',
@@ -62,7 +59,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
-  // Profile Click
   document.getElementById('user-name')?.addEventListener('click', () => {
     document.querySelectorAll('.menu-button').forEach(btn => btn.classList.remove('active'));
     const content = document.getElementById('content');
@@ -139,8 +135,10 @@ function loadSettingsPage() {
 
       <div id="manage-wallet-area" style="display:none;">
         <input type="text" id="newWalletInput" class="form-input" placeholder="নতুন ওয়ালেটের নাম..." />
+        <input type="text" id="newWalletAccountInput" class="form-input" placeholder="অ্যাকাউন্ট নম্বর (যেমন: 01712345678)" style="margin-top:8px;" />
         <button id="addWalletBtn" onclick="addNewWallet()">ওয়ালেট যোগ করুন</button>
         <button id="delWalletBtn" onclick="deleteSelectedWallet()">সিলেক্ট করা ওয়ালেট ডিলিট করুন</button>
+        <button id="updWalletBtn" onclick="updateWalletAccount()" style="background:#3b82f6; color:white; margin-top:6px;">সিলেক্ট করা ওয়ালেটের অ্যাকাউন্ট নম্বর আপডেট</button>
 
         <select id="walletList" class="form-input" size="5" style="height:auto; margin-top:10px;"></select>
       </div>
@@ -180,7 +178,7 @@ window.setCategoryType = function (type) {
 };
 
 // ============================================
-// CATEGORY & WALLET FUNCTIONS
+// CATEGORY FUNCTIONS
 // ============================================
 async function loadCategoriesToSelect() {
   const categoryList = document.getElementById('categoryList');
@@ -289,6 +287,9 @@ async function deleteSelectedCategory() {
   }
 }
 
+// ============================================
+// WALLET FUNCTIONS
+// ============================================
 async function loadWalletsToSelect() {
   const walletList = document.getElementById('walletList');
   if (!walletList) return;
@@ -311,9 +312,11 @@ async function loadWalletsToSelect() {
     snapshot.docs
       .sort((a, b) => (a.data().name || '').localeCompare(b.data().name || '', 'bn-BD'))
       .forEach(doc => {
+        const wd = doc.data();
         const opt = document.createElement('option');
         opt.value = doc.id;
-        opt.textContent = doc.data().name || '—';
+        const accText = wd.accountNo ? ` — ${wd.accountNo}` : '';
+        opt.textContent = (wd.name || '—') + accText;
         walletList.appendChild(opt);
       });
   } catch (err) {
@@ -325,10 +328,13 @@ async function loadWalletsToSelect() {
 async function addNewWallet() {
   if (!currentUser) return;
   const input = document.getElementById('newWalletInput');
+  const accountInput = document.getElementById('newWalletAccountInput');
   const statusEl = document.getElementById('statusMsg');
   if (!input) return;
 
   const name = input.value.trim();
+  const accountNo = accountInput ? accountInput.value.trim() : '';
+
   if (!name) return alert('ওয়ালেটের নাম দিন!');
 
   try {
@@ -351,11 +357,13 @@ async function addNewWallet() {
       .collection("wallets")
       .add({
         name: name,
+        accountNo: accountNo,
         balance: 0,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
 
     input.value = '';
+    if (accountInput) accountInput.value = '';
     if (statusEl) {
       statusEl.textContent = '✅ ওয়ালেট যোগ হয়েছে।';
       statusEl.style.color = '#059669';
@@ -394,14 +402,42 @@ async function deleteSelectedWallet() {
   }
 }
 
+// 🆕 বিদ্যমান ওয়ালেটে অ্যাকাউন্ট নম্বর আপডেট
+async function updateWalletAccount() {
+  if (!currentUser) return;
+  const select = document.getElementById('walletList');
+  const statusEl = document.getElementById('statusMsg');
+  if (!select || !select.value) return alert('ওয়ালেট সিলেক্ট করুন!');
+
+  const docId = select.value;
+  const newAcc = prompt('নতুন অ্যাকাউন্ট নম্বর লিখুন:');
+  if (newAcc === null) return;
+  const trimmed = newAcc.trim();
+
+  try {
+    await firebase.firestore()
+      .collection("users").doc(currentUser.uid)
+      .collection("wallets").doc(docId)
+      .update({ accountNo: trimmed });
+
+    if (statusEl) {
+      statusEl.textContent = '✅ অ্যাকাউন্ট নম্বর আপডেট হয়েছে!';
+      statusEl.style.color = '#059669';
+    }
+    loadWalletsToSelect();
+  } catch (err) {
+    console.error("Update wallet account error:", err);
+    alert('আপডেটে সমস্যা হয়েছে!');
+  }
+}
+
 // ============================================
-// 🔧 SAVINGS SETTINGS — নিরাপদ সংস্করণ
+// SAVINGS SETTINGS
 // ============================================
 async function loadSavingsSettings(uid) {
   const toggle = document.getElementById('savings-toggle');
   if (!toggle) return;
 
-  // 🔧 একবারই লোড করুন
   if (savingsSettingsLoadedFor === uid) return;
   savingsSettingsLoadedFor = uid;
 
@@ -417,12 +453,10 @@ async function loadSavingsSettings(uid) {
       message: firestoreErr?.message,
       stack: firestoreErr?.stack
     });
-    // default true রাখুন
   }
 
   toggle.checked = isSavingsEnabled;
 
-  // 🔧 updateSavingsUI আলাদা try/catch-এ
   try {
     if (typeof updateSavingsUI === 'function') {
       updateSavingsUI(isSavingsEnabled, uid);
@@ -433,7 +467,6 @@ async function loadSavingsSettings(uid) {
     console.error('updateSavingsUI error:', uiErr);
   }
 
-  // 🔧 onchange assignment (single listener)
   toggle.onchange = async (e) => {
     const newStatus = e.target.checked;
     try {
@@ -454,16 +487,12 @@ async function loadSavingsSettings(uid) {
   };
 }
 
-// ============================================
-// 🔧 UPDATE SAVINGS UI
-// ============================================
 function updateSavingsUI(isEnabled, uid) {
   const statusDiv = document.getElementById('today-saving-status');
   const markBtn = document.getElementById('mark-saving-btn');
 
   if (isEnabled) {
     if (statusDiv) statusDiv.style.display = 'block';
-    // 🔧 async call — try/catch
     try {
       if (typeof checkTodaySavingFromTransactions === 'function') {
         checkTodaySavingFromTransactions(uid);
@@ -477,9 +506,6 @@ function updateSavingsUI(isEnabled, uid) {
   }
 }
 
-// ============================================
-// 🔧 TODAY SAVING CHECK — Firestore index issue handle
-// ============================================
 async function checkTodaySavingFromTransactions(uid) {
   const now = new Date();
   const year = now.getFullYear();
@@ -493,12 +519,10 @@ async function checkTodaySavingFromTransactions(uid) {
     const transactionsRef = firebase.firestore().collection("users").doc(uid).collection("transactions");
     const userRef = firebase.firestore().collection("users").doc(uid);
 
-    // 🔧 দুইটি query আলাদা try/catch-এ (index error handle করতে)
     let totalSnapshot;
     try {
       totalSnapshot = await transactionsRef.where("category", "==", "সঞ্চয়").get();
     } catch (indexErr) {
-      // 🔧 Firestore composite index error হলে
       if (indexErr?.code === 'failed-precondition') {
         console.warn(
           '⚠️ Firestore composite index needed. Firebase Console-এ এই index তৈরি করুন:\n' +
@@ -591,7 +615,6 @@ async function checkTodaySavingFromTransactions(uid) {
       statusDiv.innerHTML = `<div class="scroll-text">⚠️ ${todayFormattedForMsg} তারিখে সঞ্চয় জমা হয়নি। আজকের সঞ্চয়: <strong>${convertToBanglaNumber(todaySavingAmount)}</strong> টাকা।</div>`;
     }
   } catch (error) {
-    // 🔧 বিস্তারিত error logging
     console.error("সঞ্চয় চেক সমস্যা:", {
       name: error?.name,
       code: error?.code,
