@@ -1,5 +1,5 @@
 // ============================================
-// dashboard.js — সম্পূর্ণ (Wallet Slider + Account No)
+// dashboard.js — সম্পূর্ণ (Total Card First + Wallet Slider)
 // ============================================
 
 let unsubUserDoc = null;
@@ -9,7 +9,7 @@ let allWalletData = [];
 let dashboardUserName = 'ব্যবহারকারী';
 
 // ============================================
-// 🆕 ওয়ালেট স্লাইডার CSS (একবার inject)
+// 🆕 ওয়ালেট স্লাইডার CSS
 // ============================================
 (function injectWalletSliderCSS() {
   if (document.getElementById('wallet-slider-style')) return;
@@ -60,34 +60,40 @@ let dashboardUserName = 'ব্যবহারকারী';
       transform: rotate(25deg);
       pointer-events: none;
     }
-    .wallet-card.card-bkash {
-      background: linear-gradient(135deg, #e2136e 0%, #b00b57 100%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    .wallet-card.card-nagad {
-      background: linear-gradient(135deg, #f7941d 0%, #d97800 100%);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-    }
-    .wallet-card.card-rocket {
-      background: linear-gradient(135deg, #8b2d8b 0%, #5c1d5c 100%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    .wallet-card.card-upay {
-      background: linear-gradient(135deg, #ff6b00 0%, #cc5500 100%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    .wallet-card.card-bank {
-      background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    .wallet-card.card-cash {
-      background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    .wallet-card.card-default {
-      background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
+    
+    /* 🌟 বাংলাদেশের ব্র্যান্ড অনুযায়ী কালার */
+    .wallet-card.card-bkash { background: linear-gradient(135deg, #e2136e 0%, #b00b57 100%); } 
+    .wallet-card.card-nagad { background: linear-gradient(135deg, #f7941d 0%, #d97800 100%); } 
+    .wallet-card.card-rocket { background: linear-gradient(135deg, #8b2d8b 0%, #5c1d5c 100%); } 
+    .wallet-card.card-cash { background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); } 
+    .wallet-card.card-ibbl { background: linear-gradient(135deg, #047857 0%, #064e3b 100%); } 
+    .wallet-card.card-city { background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%); } 
+    .wallet-card.card-dbbl { background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%); } 
+    .wallet-card.card-upay { background: linear-gradient(135deg, #ff6b00 0%, #cc5500 100%); } 
+    .wallet-card.card-tap { background: linear-gradient(135deg, #004c97 0%, #002f5e 100%); } 
+    .wallet-card.card-mcash { background: linear-gradient(135deg, #008080 0%, #005959 100%); } 
+    .wallet-card.card-brac { background: linear-gradient(135deg, #004a99 0%, #003366 100%); } 
+    .wallet-card.card-sibl { background: linear-gradient(135deg, #007b3e 0%, #004d26 100%); } 
+    .wallet-card.card-ucb { background: linear-gradient(135deg, #e31837 0%, #a61227 100%); } 
+    .wallet-card.card-agrani { background: linear-gradient(135deg, #00509e 0%, #003366 100%); } 
+    .wallet-card.card-janata { background: linear-gradient(135deg, #c8102e 0%, #8c0b20 100%); } 
+    .wallet-card.card-sonali { background: linear-gradient(135deg, #0033cc 0%, #001a66 100%); } 
+    .wallet-card.card-rupali { background: linear-gradient(135deg, #00a651 0%, #007336 100%); } 
+    .wallet-card.card-pubali { background: linear-gradient(135deg, #f7941d 0%, #b86b0b 100%); } 
+    .wallet-card.card-prime { background: linear-gradient(135deg, #e31e24 0%, #a61419 100%); } 
+    .wallet-card.card-bank { background: linear-gradient(135deg, #0f766e 0%, #115e59 100%); } 
+
+    /* অজানা/অন্যান্য ওয়ালেটের জন্য রঙ */
+    .wallet-card.card-purple { background: linear-gradient(135deg, #a855f7, #7e22ce); }
+    .wallet-card.card-pink   { background: linear-gradient(135deg, #ec4899, #be185d); }
+    .wallet-card.card-amber  { background: linear-gradient(135deg, #f59e0b, #b45309); }
+    .wallet-card.card-lime   { background: linear-gradient(135deg, #84cc16, #4d7c0f); }
+    .wallet-card.card-teal   { background: linear-gradient(135deg, #14b8a6, #0f766e); }
+    .wallet-card.card-cyan   { background: linear-gradient(135deg, #06b6d4, #0e7490); }
+    .wallet-card.card-indigo { background: linear-gradient(135deg, #6366f1, #4338ca); }
+    .wallet-card.card-rose   { background: linear-gradient(135deg, #f43f5e, #be123c); }
+    .wallet-card.card-slate  { background: linear-gradient(135deg, #64748b, #334155); }
+
     .wallet-card.card-total {
       background: linear-gradient(135deg, #6366f1 0%, #4338ca 50%, #312e81 100%);
       border: 1px solid rgba(255, 255, 255, 0.3);
@@ -97,6 +103,7 @@ let dashboardUserName = 'ব্যবহারকারী';
       background: linear-gradient(135deg, #374151 0%, #1f2937 100%);
       border: 1px solid rgba(255, 255, 255, 0.15);
     }
+
     .wallet-card .card-top {
       display: flex;
       justify-content: space-between;
@@ -293,7 +300,7 @@ function loadDashboardSummary() {
       </div>
     </div>
 
-    <!-- 🆕 ওয়ালেট স্লাইডিং কার্ড (Summary-এর নিচে, ১ নং চার্টের উপরে) -->
+    <!-- 🆕 ওয়ালেট স্লাইডিং কার্ড -->
     <div id="walletSliderSection" style="margin: 20px 0 25px; display: flex; flex-direction: column; align-items: center;">
       <div class="wallet-slider-wrapper" id="walletSliderWrapper">
         <div class="wallet-slider-track" id="walletSliderTrack">
@@ -308,7 +315,7 @@ function loadDashboardSummary() {
       <div class="wallet-slider-dots" id="walletSliderDots"></div>
     </div>
 
-    <!-- ১ নং চার্ট (fuel gauge + saving trend) -->
+    <!-- চার্ট সেকশন -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px;">
       <div class="chart-wrapper" style="background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <div id="fuel-gauge" style="width: 100%; height: 100%;"></div>
@@ -344,7 +351,6 @@ function loadDashboardSummary() {
   const db = firebase.firestore();
   const userRef = db.collection("users").doc(currentUser.uid);
 
-  // ইউজারের আসল নাম লোড
   db.collection('users').doc(currentUser.uid).get()
     .then(doc => {
       if (doc.exists && doc.data() && doc.data().name) {
@@ -432,22 +438,14 @@ function loadDashboardSummary() {
 }
 
 // ============================================
-// 🆕 ওয়ালেট স্লাইডার — STATE
+// 🆕 ওয়ালেট স্লাইডার লজিক
 // ============================================
-let walletSliderState = {
-  currentIndex: 0,
-  totalSlides: 0,
-  autoTimer: null
-};
+let walletSliderState = { currentIndex: 0, totalSlides: 0, autoTimer: null };
 
-// ============================================
-// 🆕 ওয়ালেট কার্ড লোড (শুধু ইউজারের নিজের ওয়ালেট)
-// ============================================
 function loadWalletCards(db, uid) {
   if (unsubWallets) { try { unsubWallets(); } catch (e) {} unsubWallets = null; }
 
-  unsubWallets = db.collection("users").doc(uid)
-    .collection("wallets")
+  unsubWallets = db.collection("users").doc(uid).collection("wallets")
     .onSnapshot(snapshot => {
       allWalletData = [];
       snapshot.forEach(doc => {
@@ -455,7 +453,6 @@ function loadWalletCards(db, uid) {
       });
 
       allWalletData.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
-
       rerenderWalletCards();
 
     }, err => {
@@ -473,9 +470,6 @@ function loadWalletCards(db, uid) {
     });
 }
 
-// ============================================
-// 🆕 কার্ড রেন্ডার
-// ============================================
 function rerenderWalletCards() {
   const track = document.getElementById("walletSliderTrack");
   const dotsEl = document.getElementById("walletSliderDots");
@@ -503,13 +497,16 @@ function rerenderWalletCards() {
   const userName = dashboardUserName || 'ব্যবহারকারী';
 
   let cardsHtml = '';
-  allWalletData.forEach(w => {
-    cardsHtml += buildWalletCardHtml(w, userName);
-  });
 
+  // 🆕 ১. সবার প্রথমে "মোট ব্যালেন্স" কার্ড
   if (allWalletData.length > 1) {
     cardsHtml += buildTotalCardHtml(totalBalance, userName);
   }
+
+  // 🆕 ২. এরপর অন্যান্য ওয়ালেটের কার্ডগুলো
+  allWalletData.forEach((w, idx) => {
+    cardsHtml += buildWalletCardHtml(w, userName, idx);
+  });
 
   track.style.transform = 'translateX(0%)';
   track.innerHTML = cardsHtml;
@@ -535,40 +532,84 @@ function rerenderWalletCards() {
   restartWalletAutoSlide();
 }
 
-// ---- ব্র্যান্ড ডিটেক্ট ----
-function detectWalletBrand(name) {
+// 🆕 বাংলাদেশের সব ব্যাংক ও ওয়ালেটের কালার ম্যাচিং
+function detectWalletBrand(name, id, index) {
   const n = String(name || '').toLowerCase();
-  if (n.includes('বিকাশ') || n.includes('bkash')) {
+  
+  // === মোবাইল ব্যাংকিং (MFS) ===
+  if (n.includes('bkash') || n.includes('বিকাশ')) {
     return { class: 'card-bkash', brand: 'bKash', brandClass: 'bkash-brand', icon: 'fa-mobile-alt' };
   }
-  if (n.includes('নগদ') || n.includes('nagad')) {
+  if (n.includes('nagad') || n.includes('nagod') || n.includes('নগদ')) {
     return { class: 'card-nagad', brand: 'Nagad', brandClass: 'nagad-brand', icon: 'fa-mobile-alt' };
   }
-  if (n.includes('রকেট') || n.includes('rocket')) {
+  if (n.includes('rocket') || n.includes('roket') || n.includes('রকেট') || n.includes('dbbl')) {
     return { class: 'card-rocket', brand: 'Rocket', brandClass: 'rocket-brand', icon: 'fa-mobile-alt' };
   }
-  if (n.includes('ব্যাংক') || n.includes('bank')) {
-    return { class: 'card-bank', brand: 'Bank', brandClass: 'bank-brand', icon: 'fa-university' };
-  }
-  if (n.includes('ক্যাশ') || n.includes('cash')) {
-    return { class: 'card-cash', brand: 'Cash', brandClass: 'cash-brand', icon: 'fa-money-bill-wave' };
-  }
-  if (n.includes('উপায়') || n.includes('upay')) {
+  if (n.includes('upay') || n.includes('উপায়')) {
     return { class: 'card-upay', brand: 'Upay', brandClass: 'upay-brand', icon: 'fa-mobile-alt' };
   }
-  return { class: 'card-default', brand: name || 'Wallet', brandClass: 'default-brand', icon: 'fa-wallet' };
+  if (n.includes('tap') || n.includes('ট্যাপ')) {
+    return { class: 'card-tap', brand: 'Tap', brandClass: 'tap-brand', icon: 'fa-mobile-alt' };
+  }
+  if (n.includes('mcash') || n.includes('এমক্যাশ')) {
+    return { class: 'card-mcash', brand: 'mCash', brandClass: 'default-brand', icon: 'fa-mobile-alt' };
+  }
+
+  // === ক্যাশ ও অন্যান্য ===
+  if (n.includes('cash') || n.includes('ক্যাশ')) {
+    return { class: 'card-cash', brand: 'Cash', brandClass: 'cash-brand', icon: 'fa-money-bill-wave' };
+  }
+
+  // === ব্যাংক সমূহ ===
+  if (n.includes('islami') || n.includes('ibbl') || n.includes('ইসলামী')) {
+    return { class: 'card-ibbl', brand: 'IBBL', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('city') || n.includes('সিটি')) {
+    return { class: 'card-city', brand: 'City Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('brac') || n.includes('ব্র্যাক')) {
+    return { class: 'card-brac', brand: 'BRAC Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('sibl') || n.includes('সিবিএল')) {
+    return { class: 'card-sibl', brand: 'SIBL', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('ucb') || n.includes('ইউসিবি') || n.includes('ইউসিবিএল')) {
+    return { class: 'card-ucb', brand: 'UCB', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('agrani') || n.includes('অগ্রণী')) {
+    return { class: 'card-agrani', brand: 'Agrani Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('janata') || n.includes('জনতা')) {
+    return { class: 'card-janata', brand: 'Janata Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('sonali') || n.includes('সোনালী')) {
+    return { class: 'card-sonali', brand: 'Sonali Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('rupali') || n.includes('রূপালী')) {
+    return { class: 'card-rupali', brand: 'Rupali Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('pubali') || n.includes('পুবালী')) {
+    return { class: 'card-pubali', brand: 'Pubali Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('prime') || n.includes('প্রাইম')) {
+    return { class: 'card-prime', brand: 'Prime Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  if (n.includes('bank') || n.includes('ব্যাংক')) {
+    return { class: 'card-bank', brand: name || 'Bank', brandClass: 'default-brand', icon: 'fa-university' };
+  }
+  
+  // === অন্য যেকোনো নাম হলে Index অনুযায়ী আলাদা রঙ ===
+  const colors = ['card-purple', 'card-pink', 'card-amber', 'card-lime', 'card-teal', 'card-slate', 'card-cyan', 'card-indigo', 'card-rose'];
+  return { class: colors[(index || 0) % colors.length], brand: name || 'Wallet', brandClass: 'default-brand', icon: 'fa-wallet' };
 }
 
-// ---- একটি wallet কার্ড HTML (অ্যাকাউন্ট নম্বর সহ) ----
-function buildWalletCardHtml(w, userName) {
-  const brand = detectWalletBrand(w.name);
+function buildWalletCardHtml(w, userName, index) {
+  const brand = detectWalletBrand(w.name, w.id, index);
   const bal = Number(w.balance) || 0;
-
-  // 🆕 অ্যাকাউন্ট নম্বর
+  
   const accountNo = (w.accountNo && String(w.accountNo).trim()) ? String(w.accountNo).trim() : '';
-  const displayNo = accountNo
-    ? accountNo.replace(/(.{4})/g, '$1 ').trim()
-    : 'অ্যাকাউন্ট নম্বর নেই';
+  const displayNo = accountNo ? accountNo.replace(/(.{4})/g, '$1 ').trim() : 'অ্যাকাউন্ট নম্বর নেই';
 
   return `
     <div class="wallet-card ${brand.class}">
@@ -606,7 +647,6 @@ function buildWalletCardHtml(w, userName) {
   `;
 }
 
-// ---- মোট ব্যালেন্স কার্ড ----
 function buildTotalCardHtml(total, userName) {
   return `
     <div class="wallet-card card-total">
@@ -645,12 +685,7 @@ function buildTotalCardHtml(total, userName) {
 }
 
 function escapeHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function goToWalletSlide(index) {
@@ -678,7 +713,6 @@ function setupWalletSwipe() {
   wrapper.dataset.swipeReady = "1";
 
   let startX = 0, diffX = 0, dragging = false;
-
   const getX = (e) => e.touches ? e.touches[0].clientX : e.clientX;
 
   const onStart = (e) => {
@@ -693,16 +727,14 @@ function setupWalletSwipe() {
     diffX = getX(e) - startX;
     const wrapperW = wrapper.offsetWidth || 1;
     const pct = (diffX / wrapperW) * 100;
-    const newT = -walletSliderState.currentIndex * 100 + pct;
-    track.style.transform = `translateX(${newT}%)`;
+    track.style.transform = `translateX(${-walletSliderState.currentIndex * 100 + pct}%)`;
   };
   const onEnd = () => {
     if (!dragging) return;
     dragging = false;
     track.classList.remove("dragging");
-    const threshold = 50;
-    if (diffX < -threshold) goToWalletSlide(walletSliderState.currentIndex + 1);
-    else if (diffX > threshold) goToWalletSlide(walletSliderState.currentIndex - 1);
+    if (diffX < -50) goToWalletSlide(walletSliderState.currentIndex + 1);
+    else if (diffX > 50) goToWalletSlide(walletSliderState.currentIndex - 1);
     else updateWalletSlide(walletSliderState.currentIndex);
     restartWalletAutoSlide();
   };
@@ -711,7 +743,6 @@ function setupWalletSwipe() {
   wrapper.addEventListener("mousemove", onMove);
   wrapper.addEventListener("mouseup", onEnd);
   wrapper.addEventListener("mouseleave", () => { if (dragging) onEnd(); });
-
   wrapper.addEventListener("touchstart", onStart, { passive: true });
   wrapper.addEventListener("touchmove", onMove, { passive: true });
   wrapper.addEventListener("touchend", onEnd);
@@ -734,17 +765,15 @@ function restartWalletAutoSlide() {
 }
 
 // ============================================
-// শতকরা (%) হিসাব
+// চার্ট ও অন্যান্য লজিক (অপরিবর্তিত)
 // ============================================
 function calculateTotalPercentages(totalIncome, totalExpense, balance) {
   let incomePercent = 0, expensePercent = 0, balancePercent = 0;
-
   if (totalIncome > 0) {
     incomePercent = 100;
     expensePercent = Math.min(Math.round((totalExpense / totalIncome) * 100), 999);
     balancePercent = Math.round((balance / totalIncome) * 100);
   }
-
   updateTrendUI('trendIncome', incomePercent, 'income');
   updateTrendUI('trendExpense', expensePercent, 'expense');
   updateTrendUI('trendBalance', balancePercent, 'balance');
@@ -755,7 +784,6 @@ function updateTrendUI(elementId, trendValue, type) {
   if (!el) return;
   const parent = el.parentElement;
   const icon = parent.querySelector('i');
-
   const sign = trendValue > 0 ? '+' : '';
   el.textContent = sign + toBanglaNumber(trendValue) + '%';
 
@@ -779,228 +807,95 @@ function updateTrendUI(elementId, trendValue, type) {
   }
 }
 
-// ============================================
-// কালার জেনারেটর
-// ============================================
 function getColor(rate) {
   rate = Math.max(0, Math.min(100, Number(rate) || 0));
-  if (rate <= 5) return "#b71c1c";
-  else if (rate <= 11) return "#D63029";
-  else if (rate <= 17) return "#f44336";
-  else if (rate <= 23) return "#FA6E1B";
-  else if (rate <= 30) return "#ff9800";
-  else if (rate <= 37) return "#E6BA1D";
-  else if (rate <= 44) return "#DACB2B";
-  else if (rate <= 51) return "#cddc39";
-  else if (rate <= 58) return "#ADD13F";
-  else if (rate <= 65) return "#9DCC42";
-  else if (rate <= 72) return "#8DC645";
-  else if (rate <= 79) return "#5EA23C";
-  else if (rate <= 84) return "#469037";
-  else if (rate <= 90) return "#3A8735";
-  else if (rate <= 95) return "#348234";
+  if (rate <= 5) return "#b71c1c"; else if (rate <= 11) return "#D63029"; else if (rate <= 17) return "#f44336";
+  else if (rate <= 23) return "#FA6E1B"; else if (rate <= 30) return "#ff9800"; else if (rate <= 37) return "#E6BA1D";
+  else if (rate <= 44) return "#DACB2B"; else if (rate <= 51) return "#cddc39"; else if (rate <= 58) return "#ADD13F";
+  else if (rate <= 65) return "#9DCC42"; else if (rate <= 72) return "#8DC645"; else if (rate <= 79) return "#5EA23C";
+  else if (rate <= 84) return "#469037"; else if (rate <= 90) return "#3A8735"; else if (rate <= 95) return "#348234";
   else return "#2e7d32";
 }
 
-// ============================================
-// সেভিংস পুল গেজ
-// ============================================
 let savingTrendGaugeInstance = null;
 function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
   const container = document.querySelector("#savingTrendGauge");
-  if (!container) return;
-  if (typeof ApexCharts === 'undefined') return;
-
-  if (savingTrendGaugeInstance) {
-    try { savingTrendGaugeInstance.destroy(); } catch (e) {}
-    savingTrendGaugeInstance = null;
-  }
+  if (!container || typeof ApexCharts === 'undefined') return;
+  if (savingTrendGaugeInstance) { try { savingTrendGaugeInstance.destroy(); } catch (e) {} savingTrendGaugeInstance = null; }
   container.innerHTML = '';
-
   const maxTarget = 10000;
   const savingPercent = Math.min((currentSavings / maxTarget) * 100, 100);
   const color = getColor(savingPercent);
 
   const options = {
     chart: { height: 320, type: "radialBar", fontFamily: 'SolaimanLipi, sans-serif', background: 'transparent' },
-    series: [savingPercent],
-    labels: ["সেভিংস পুল"],
-    colors: [color],
-    plotOptions: {
-      radialBar: {
-        startAngle: -135, endAngle: 135,
-        hollow: { size: "60%" },
-        track: { background: "rgba(0, 0, 0, 0.1)", startAngle: -135, endAngle: 135 },
-        dataLabels: {
-          name: { fontSize: "16px", color: "#ffffff", offsetY: 30 },
-          value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function () { return toBanglaNumber(currentSavings) + " ৳"; } }
-        }
-      }
-    },
-    fill: { type: "solid" },
-    stroke: { lineCap: "round" }
+    series: [savingPercent], labels: ["সেভিংস পুল"], colors: [color],
+    plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: "60%" }, track: { background: "rgba(0, 0, 0, 0.1)", startAngle: -135, endAngle: 135 }, dataLabels: { name: { fontSize: "16px", color: "#ffffff", offsetY: 30 }, value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function () { return toBanglaNumber(currentSavings) + " ৳"; } } } } },
+    fill: { type: "solid" }, stroke: { lineCap: "round" }
   };
-
   savingTrendGaugeInstance = new ApexCharts(container, options);
   savingTrendGaugeInstance.render();
 }
 
-// ============================================
-// ফুয়েল গেজ
-// ============================================
 let fuelGaugeInstance = null;
 function drawFuelGauge(savingRate) {
   const color = getColor(savingRate);
   const container = document.querySelector("#fuel-gauge");
-  if (!container) return;
-  if (typeof ApexCharts === 'undefined') return;
-
-  if (fuelGaugeInstance) {
-    try { fuelGaugeInstance.destroy(); } catch (e) {}
-    fuelGaugeInstance = null;
-  }
+  if (!container || typeof ApexCharts === 'undefined') return;
+  if (fuelGaugeInstance) { try { fuelGaugeInstance.destroy(); } catch (e) {} fuelGaugeInstance = null; }
   container.innerHTML = '';
-
   const options = {
     chart: { height: 320, type: "radialBar", fontFamily: 'SolaimanLipi, sans-serif', background: 'transparent' },
-    series: [savingRate],
-    labels: ["সঞ্চয় হার (%)"],
-    colors: [color],
-    plotOptions: {
-      radialBar: {
-        startAngle: -135, endAngle: 135,
-        hollow: { size: "60%" },
-        track: { background: "rgba(0, 0, 0, 0.1)", startAngle: -135, endAngle: 135 },
-        dataLabels: {
-          name: { fontSize: "16px", color: "#ffffff", offsetY: 30 },
-          value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function (val) { return toBanglaNumber(val) + " %"; } }
-        }
-      }
-    },
-    fill: { type: "solid" },
-    stroke: { lineCap: "round" }
+    series: [savingRate], labels: ["সঞ্চয় হার (%)"], colors: [color],
+    plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: "60%" }, track: { background: "rgba(0, 0, 0, 0.1)", startAngle: -135, endAngle: 135 }, dataLabels: { name: { fontSize: "16px", color: "#ffffff", offsetY: 30 }, value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function (val) { return toBanglaNumber(val) + " %"; } } } } },
+    fill: { type: "solid" }, stroke: { lineCap: "round" }
   };
-
   fuelGaugeInstance = new ApexCharts(container, options);
   fuelGaugeInstance.render();
 }
 
-// ============================================
-// বার চার্ট
-// ============================================
 function drawSummaryChart(income, expense, balance) {
   const canvas = document.getElementById('summaryChart');
   if (!canvas) return;
-
-  canvas.removeAttribute('height');
-  canvas.removeAttribute('width');
+  canvas.removeAttribute('height'); canvas.removeAttribute('width');
   const ctx = canvas.getContext('2d');
-
-  if (window._summaryChartInstance) {
-    try { window._summaryChartInstance.destroy(); } catch (e) {}
-    window._summaryChartInstance = null;
-  }
-
-  const inc = Number(income) || 0;
-  const exp = Number(expense) || 0;
-  const bal = Number(balance) || 0;
+  if (window._summaryChartInstance) { try { window._summaryChartInstance.destroy(); } catch (e) {} window._summaryChartInstance = null; }
 
   window._summaryChartInstance = new Chart(ctx, {
     type: 'bar',
-    data: {
-      labels: ['আয়', 'ব্যয়', 'অবশিষ্ট'],
-      datasets: [{
-        data: [inc, exp, bal],
-        backgroundColor: ['#4caf50', '#f44336', '#2196f3'],
-        borderRadius: 6
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        datalabels: {
-          color: 'white',
-          font: { weight: 'bold', size: 16 },
-          anchor: 'end',
-          align: 'start',
-          formatter: function (value) { return '৳' + toBanglaNumber(value); }
-        }
-      },
-      scales: {
-        y: { beginAtZero: true, ticks: { display: false }, grid: { color: 'rgba(255,255,255,0.1)' } },
-        x: { ticks: { color: 'white', font: { size: 14, weight: 'bold' } } }
-      }
-    },
+    data: { labels: ['আয়', 'ব্যয়', 'অবশিষ্ট'], datasets: [{ data: [Number(income)||0, Number(expense)||0, Number(balance)||0], backgroundColor: ['#4caf50', '#f44336', '#2196f3'], borderRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { color: 'white', font: { weight: 'bold', size: 16 }, anchor: 'end', align: 'start', formatter: function (value) { return '৳' + toBanglaNumber(value); } } }, scales: { y: { beginAtZero: true, ticks: { display: false }, grid: { color: 'rgba(255,255,255,0.1)' } }, x: { ticks: { color: 'white', font: { size: 14, weight: 'bold' } } } } },
     plugins: [ChartDataLabels]
   });
 }
 
-// ============================================
-// ডোনাট চার্ট
-// ============================================
 function drawCategoryChart(incomeData, expenseData) {
   const canvas = document.getElementById('categoryChart');
   if (!canvas) return;
-
-  canvas.removeAttribute('height');
-  canvas.removeAttribute('width');
+  canvas.removeAttribute('height'); canvas.removeAttribute('width');
   const ctx = canvas.getContext('2d');
-
   const incomeCategories = Object.keys(incomeData || {});
   const expenseCategories = Object.keys(expenseData || {});
-
   const labels = [...incomeCategories.map(c => `আয় - ${c}`), ...expenseCategories.map(c => `ব্যয় - ${c}`)];
   const values = [...incomeCategories.map(c => Number(incomeData[c]) || 0), ...expenseCategories.map(c => Number(expenseData[c]) || 0)];
   const colors = [...incomeCategories.map(() => '#4caf50'), ...expenseCategories.map(() => '#f44336')];
-
   const incomeTotal = values.slice(0, incomeCategories.length).reduce((a, b) => a + b, 0);
   const expenseTotal = values.slice(incomeCategories.length).reduce((a, b) => a + b, 0);
   const netBalance = incomeTotal - expenseTotal;
   const total = incomeTotal + expenseTotal;
 
-  if (window._categoryChartInstance) {
-    try { window._categoryChartInstance.destroy(); } catch (e) {}
-    window._categoryChartInstance = null;
-  }
-
+  if (window._categoryChartInstance) { try { window._categoryChartInstance.destroy(); } catch (e) {} window._categoryChartInstance = null; }
   const hasData = values.length > 0 && total > 0;
-  const safeLabels = hasData ? labels : ['কোনো ডাটা নেই'];
-  const safeValues = hasData ? values : [1];
-  const safeColors = hasData ? colors : ['#555'];
 
   window._categoryChartInstance = new Chart(ctx, {
     type: 'doughnut',
-    data: {
-      labels: safeLabels,
-      datasets: [{ data: safeValues, backgroundColor: safeColors, borderWidth: 2, hoverOffset: hasData ? 15 : 0, borderColor: '#fff' }]
-    },
+    data: { labels: hasData ? labels : ['কোনো ডাটা নেই'], datasets: [{ data: hasData ? values : [1], backgroundColor: hasData ? colors : ['#555'], borderWidth: 2, hoverOffset: hasData ? 15 : 0, borderColor: '#fff' }] },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '40%',
+      responsive: true, maintainAspectRatio: false, cutout: '40%',
       plugins: {
         legend: { display: false },
-        tooltip: {
-          enabled: hasData,
-          callbacks: {
-            label: (context) => {
-              const value = context.parsed;
-              const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
-              return `${context.label}: ৳${toBanglaNumber(value)} (${toBanglaNumber(percentage)}%)`;
-            }
-          }
-        },
-        datalabels: {
-          color: '#fff',
-          font: { weight: 'bold', size: 16 },
-          formatter: (value) => {
-            if (!hasData || total === 0) return '';
-            const percentage = (value / total) * 100;
-            return percentage > 2 ? toBanglaNumber(percentage.toFixed(1)) + '%' : '';
-          }
-        }
+        tooltip: { enabled: hasData, callbacks: { label: (context) => { const value = context.parsed; const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0'; return `${context.label}: ৳${toBanglaNumber(value)} (${toBanglaNumber(percentage)}%)`; } } },
+        datalabels: { color: '#fff', font: { weight: 'bold', size: 16 }, formatter: (value) => { if (!hasData || total === 0) return ''; const percentage = (value / total) * 100; return percentage > 2 ? toBanglaNumber(percentage.toFixed(1)) + '%' : ''; } }
       }
     },
     plugins: [ChartDataLabels, {
@@ -1011,228 +906,105 @@ function drawCategoryChart(incomeData, expenseData) {
         const firstArc = meta && meta.data && meta.data[0];
         const outerRadius = firstArc && firstArc.outerRadius;
         if (!outerRadius || outerRadius <= 0) return;
-
         const { width, height, ctx } = chart;
-        const centerX = width / 2;
-        const centerY = height / 2;
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, outerRadius * 0.4, 0, 2 * Math.PI);
-        ctx.fillStyle = 'rgba(0, 0, 255, 0.1)';
-        ctx.fill();
-        ctx.closePath();
-        ctx.restore();
-
-        ctx.save();
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 22px SolaimanLipi, sans-serif';
-        ctx.fillText('মোট টাকা', centerX, centerY - 10);
-        ctx.font = 'bold 18px SolaimanLipi, sans-serif';
-        ctx.fillText(`৳${toBanglaNumber(netBalance)}`, centerX, centerY + 15);
-        ctx.restore();
+        const centerX = width / 2; const centerY = height / 2;
+        ctx.save(); ctx.beginPath(); ctx.arc(centerX, centerY, outerRadius * 0.4, 0, 2 * Math.PI); ctx.fillStyle = 'rgba(0, 0, 255, 0.1)'; ctx.fill(); ctx.closePath(); ctx.restore();
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px SolaimanLipi, sans-serif'; ctx.fillText('মোট টাকা', centerX, centerY - 10); ctx.font = 'bold 18px SolaimanLipi, sans-serif'; ctx.fillText(`৳${toBanglaNumber(netBalance)}`, centerX, centerY + 15); ctx.restore();
       }
     }]
   });
 }
 
-// ============================================
-// গ্লাস ইনফো বক্স প্লাগইন
-// ============================================
 const infoBoxPlugin = {
   id: 'infoBox',
   afterDatasetsDraw(chart) {
-    const info = chart.$info;
-    if (!info) return;
+    const info = chart.$info; if (!info) return;
     const { ctx, chartArea, scales } = chart;
     if (!chartArea || !scales || !scales.x) return;
-
     ctx.save();
     try {
       const x = scales.x.getPixelForValue(info.index);
-      if (typeof x === 'number' && !isNaN(x)) {
-        ctx.setLineDash([2, 3]);
-        ctx.strokeStyle = 'yellow';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(x, chartArea.top);
-        ctx.lineTo(x, chartArea.bottom);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
+      if (typeof x === 'number' && !isNaN(x)) { ctx.setLineDash([2, 3]); ctx.strokeStyle = 'yellow'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, chartArea.top); ctx.lineTo(x, chartArea.bottom); ctx.stroke(); ctx.setLineDash([]); }
       ctx.font = 'bold 13px SolaimanLipi, Arial, sans-serif';
       const lineH = 20, padX = 12, padY = 8;
       const w = Math.max(...info.lines.map(l => ctx.measureText(l.text).width)) + padX * 2;
       const h = info.lines.length * lineH + padY * 2 - 4;
-      const bx = chartArea.left + 8;
-      const by = chartArea.top + 8;
-
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 12);
-      else ctx.rect(bx, by, w, h);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      info.lines.forEach((l, i) => {
-        ctx.fillStyle = l.color;
-        ctx.fillText(l.text, bx + padX, by + padY + lineH * i + lineH / 2 - 2);
-      });
-    } catch (e) {
-      console.error('infoBoxPlugin error:', e);
-    } finally {
-      ctx.restore();
-    }
+      const bx = chartArea.left + 8; const by = chartArea.top + 8;
+      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 12); else ctx.rect(bx, by, w, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'; ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      info.lines.forEach((l, i) => { ctx.fillStyle = l.color; ctx.fillText(l.text, bx + padX, by + padY + lineH * i + lineH / 2 - 2); });
+    } catch (e) { console.error('infoBoxPlugin error:', e); } finally { ctx.restore(); }
   }
 };
 
-// ============================================
-// লাইন চার্ট
-// ============================================
 let lineChartInstance = null;
 function drawLineChart(dateData) {
   const canvas = document.getElementById('lineChart');
   if (!canvas) return;
-
-  canvas.removeAttribute('height');
-  canvas.removeAttribute('width');
+  canvas.removeAttribute('height'); canvas.removeAttribute('width');
   const ctx = canvas.getContext('2d');
-
-  const sortedDates = Object.keys(dateData || {}).sort((a, b) => {
-    return parseDateSafe(a) - parseDateSafe(b);
-  });
-
+  const sortedDates = Object.keys(dateData || {}).sort((a, b) => parseDateSafe(a) - parseDateSafe(b));
   const incomeData = sortedDates.map(date => (dateData[date] && dateData[date].income) || 0);
   const expenseData = sortedDates.map(date => (dateData[date] && dateData[date].expense) || 0);
 
-  if (lineChartInstance) {
-    try { lineChartInstance.destroy(); } catch (e) {}
-    lineChartInstance = null;
-  }
+  if (lineChartInstance) { try { lineChartInstance.destroy(); } catch (e) {} lineChartInstance = null; }
 
   lineChartInstance = new Chart(ctx, {
     type: 'line',
-    data: {
-      labels: sortedDates,
-      datasets: [
-        { label: 'আয়', data: incomeData, borderColor: '#4caf50', backgroundColor: 'rgba(76, 175, 80, 0.5)', pointBackgroundColor: '#4caf50', pointRadius: 4, tension: 0.5, fill: true },
-        { label: 'ব্যয়', data: expenseData, borderColor: '#f44336', backgroundColor: 'rgba(244, 67, 54, 0.5)', pointBackgroundColor: '#f44336', pointRadius: 4, tension: 0.5, fill: true }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        tooltip: { mode: 'index', intersect: false, bodyFont: { size: 16 }, titleFont: { size: 18 } },
-        legend: { labels: { font: { family: 'Arial', size: 16 }, color: '#ffffff' } }
-      },
-      interaction: { mode: 'nearest', axis: 'x', intersect: false },
-      scales: {
-        x: { grid: { display: false }, ticks: { color: '#ffffff', font: { size: 14 } } },
-        y: { beginAtZero: true, min: 0, ticks: { stepSize: 500, color: '#ffffff', font: { size: 14 }, callback: function (value) { return value + ' টাকা'; } }, grid: { color: 'rgba(255, 255, 255, 0.2)' } }
-      }
-    },
+    data: { labels: sortedDates, datasets: [ { label: 'আয়', data: incomeData, borderColor: '#4caf50', backgroundColor: 'rgba(76, 175, 80, 0.5)', pointBackgroundColor: '#4caf50', pointRadius: 4, tension: 0.5, fill: true }, { label: 'ব্যয়', data: expenseData, borderColor: '#f44336', backgroundColor: 'rgba(244, 67, 54, 0.5)', pointBackgroundColor: '#f44336', pointRadius: 4, tension: 0.5, fill: true } ] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { tooltip: { mode: 'index', intersect: false, bodyFont: { size: 16 }, titleFont: { size: 18 } }, legend: { labels: { font: { family: 'Arial', size: 16 }, color: '#ffffff' } } }, interaction: { mode: 'nearest', axis: 'x', intersect: false }, scales: { x: { grid: { display: false }, ticks: { color: '#ffffff', font: { size: 14 } } }, y: { beginAtZero: true, min: 0, ticks: { stepSize: 500, color: '#ffffff', font: { size: 14 }, callback: function (value) { return value + ' টাকা'; } }, grid: { color: 'rgba(255, 255, 255, 0.2)' } } } },
     plugins: [infoBoxPlugin]
   });
-
   setupSlider(dateData, sortedDates);
 }
 
 function parseDateSafe(dateStr) {
   if (!dateStr) return new Date(0);
   const s = String(dateStr).trim();
-
-  if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s)) {
-    const d = new Date(s);
-    if (!isNaN(d.getTime())) return d;
-  }
-
+  if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s)) { const d = new Date(s); if (!isNaN(d.getTime())) return d; }
   const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (m) {
-    let day = parseInt(m[1], 10);
-    let month = parseInt(m[2], 10);
-    let year = parseInt(m[3], 10);
-    if (year < 100) year += 2000;
-    const d = new Date(year, month - 1, day);
+    let day = parseInt(m[1], 10); let month = parseInt(m[2], 10); let year = parseInt(m[3], 10);
+    if (year < 100) year += 2000; const d = new Date(year, month - 1, day);
     if (!isNaN(d.getTime())) return d;
   }
-
-  const d = new Date(s);
-  return isNaN(d.getTime()) ? new Date(0) : d;
+  const d = new Date(s); return isNaN(d.getTime()) ? new Date(0) : d;
 }
 
 function setupSlider(dateData, sortedDates) {
   const slider = document.getElementById('dateSlider');
   if (!slider) return;
-
-  if (!sortedDates || sortedDates.length === 0) {
-    slider.max = 0;
-    slider.value = 0;
-    if (lineChartInstance) {
-      lineChartInstance.$info = null;
-      lineChartInstance.update('none');
-    }
-    return;
-  }
+  if (!sortedDates || sortedDates.length === 0) { slider.max = 0; slider.value = 0; if (lineChartInstance) { lineChartInstance.$info = null; lineChartInstance.update('none'); } return; }
 
   const newSlider = slider.cloneNode(true);
-  newSlider.max = sortedDates.length - 1;
-  newSlider.value = 0;
+  newSlider.max = sortedDates.length - 1; newSlider.value = 0;
   slider.parentNode.replaceChild(newSlider, slider);
 
   newSlider.addEventListener('input', function () {
     if (!lineChartInstance) return;
     const index = parseInt(this.value, 10) || 0;
-    const date = sortedDates[index];
-    if (!date) return;
-
+    const date = sortedDates[index]; if (!date) return;
     const income = (dateData[date] && dateData[date].income) || 0;
     const expense = (dateData[date] && dateData[date].expense) || 0;
-    const balance = income - expense;
-
     lineChartInstance.$info = {
-      index,
-      lines: [
-        { text: `তারিখ: ${convertToBanglaNumber(date)}`,       color: '#ffffff' },
-        { text: `আয়: ৳${convertToBanglaNumber(income)}`,       color: '#22c55e' },
-        { text: `ব্যয়: ৳${convertToBanglaNumber(expense)}`,     color: '#ef4444' },
-        { text: `অবশিষ্ট: ৳${convertToBanglaNumber(balance)}`, color: '#3b82f6' }
-      ]
+      index, lines: [ { text: `তারিখ: ${convertToBanglaNumber(date)}`, color: '#ffffff' }, { text: `আয়: ৳${convertToBanglaNumber(income)}`, color: '#22c55e' }, { text: `ব্যয়: ৳${convertToBanglaNumber(expense)}`, color: '#ef4444' }, { text: `অবশিষ্ট: ৳${convertToBanglaNumber(income - expense)}`, color: '#3b82f6' } ]
     };
     lineChartInstance.update('none');
   });
-
   newSlider.dispatchEvent(new Event('input'));
 }
 
-// ============================================
-// বাংলা সংখ্যা (global)
-// ============================================
 function toBanglaNumber(number) {
   if (typeof number !== "number") number = parseFloat(number);
   if (!Number.isFinite(number)) number = 0;
-
   const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
   const isNegative = number < 0;
-  const absNum = Math.abs(number);
-
-  const rounded = Math.round(absNum * 100) / 100;
+  const rounded = Math.round(Math.abs(number) * 100) / 100;
   const [intPart, decPart] = String(rounded).split('.');
-
   const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
   let result = formattedInt.replace(/\d/g, d => banglaDigits[d]);
-  if (decPart) {
-    result += '.' + decPart.replace(/\d/g, d => banglaDigits[d]);
-  }
-
+  if (decPart) result += '.' + decPart.replace(/\d/g, d => banglaDigits[d]);
   return (isNegative ? '-' : '') + result;
 }
 
