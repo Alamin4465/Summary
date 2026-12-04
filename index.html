@@ -7,10 +7,10 @@
   <title>আয়-ব্যয় ব্যবস্থাপনা</title>
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=15.0" />
+  <link rel="stylesheet" href="style.css?v=17.0" />
 
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#3b82f6" id="theme-color-meta" />
+  <meta name="theme-color" content="#ABA0EB" id="theme-color-meta" />
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="আয়-ব্যয়">
@@ -42,7 +42,7 @@
     })();
   </script>
 
-  <!-- 🔧 Firebase v9.22.2 (login.html-এর সাথে match) -->
+  <!-- Firebase v9.22.2 -->
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
@@ -62,7 +62,7 @@
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-header">
       <div class="logo-box">
-        <i class="fas fa-wallet" style="color: #3b82f6;"></i>
+        <i class="fas fa-wallet" style="color: var(--primary);"></i>
         <span>আয়-ব্যয় ব্যবস্থাপনা</span>
       </div>
     </div>
@@ -110,6 +110,34 @@
     <p>লোড হচ্ছে...</p>
   </main>
 
+  <!-- 🆕 Mobile Bottom Navigation Bar -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" id="bnav-dashboard">
+      <i class="fas fa-home"></i>
+      <span>হোম</span>
+    </button>
+    
+    <button class="nav-item" id="bnav-transaction">
+      <i class="fas fa-credit-card"></i>
+      <span>ট্রানজেকশন</span>
+    </button>
+
+    <button class="nav-item" id="bnav-forms">
+      <i class="fas fa-file-alt"></i>
+      <span>ফর্মস</span>
+    </button>
+
+    <button class="nav-item" id="bnav-filter">
+      <i class="fas fa-search"></i>
+      <span>ফিল্টার</span>
+    </button>
+    
+    <button class="nav-item" id="bnav-settings">
+      <i class="fas fa-cog"></i>
+      <span>সেটিংস</span>
+    </button>
+  </nav>
+
   <!-- JS files -->
   <script src="main.js"></script>
   <script src="monthday.js"></script>
@@ -118,7 +146,7 @@
   <script src="dashboard.js"></script>
   <script src="proflie.js"></script>
 
-  <!-- 🔧 inline script — শুধু UI (auth listener বাদ দেওয়া) -->
+  <!-- Main UI Script -->
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       const menuToggle  = document.getElementById('menu-toggle');
@@ -127,6 +155,7 @@
       const menuButtons = document.querySelectorAll('.menu-button');
       const mobileTitle = document.querySelector('.mobile-title');
       const content     = document.getElementById('content');
+      const bottomNav   = document.querySelector('.bottom-nav');
 
       const sectionTitles = {
         'nav-dashboard': 'ড্যাশবোর্ড',
@@ -136,20 +165,32 @@
         'nav-settings':  'সেটিংস'
       };
 
+      // সাইডবার ওপেন/ক্লোজ ফাংশন (বটম বার হাইড/শো সহ)
       function toggleMenu() {
-        if (sidebar)   sidebar.classList.toggle('active');
-        if (backdrop)  backdrop.classList.toggle('active');
+        if (sidebar) {
+          sidebar.classList.toggle('active');
+          const isActive = sidebar.classList.contains('active');
+          if (bottomNav) bottomNav.style.display = isActive ? 'none' : 'flex';
+        }
+        if (backdrop) backdrop.classList.toggle('active');
+      }
+
+      // সাইডবার বন্ধ করার ফাংশন
+      function closeMenu() {
+        if (sidebar) sidebar.classList.remove('active');
+        if (backdrop) backdrop.classList.remove('active');
+        if (bottomNav) bottomNav.style.display = 'flex';
       }
 
       if (menuToggle) menuToggle.addEventListener('click', toggleMenu);
-      if (backdrop)   backdrop.addEventListener('click', toggleMenu);
+      if (backdrop)   backdrop.addEventListener('click', closeMenu);
 
       menuButtons.forEach(btn => {
         btn.addEventListener('click', () => {
           if (mobileTitle && sectionTitles[btn.id]) {
             mobileTitle.textContent = sectionTitles[btn.id];
           }
-          if (window.innerWidth <= 768) toggleMenu();
+          if (window.innerWidth <= 768) closeMenu(); 
         });
       });
 
@@ -182,7 +223,7 @@
           document.body.classList.add('dark-theme');
           themeToggle.checked = true;
           if (themeLabel) themeLabel.textContent = 'ডার্ক থিম';
-          if (themeMeta) themeMeta.content = '#0f172a';
+          if (themeMeta) themeMeta.content = '#450a0a';
         }
 
         themeToggle.addEventListener('change', (e) => {
@@ -190,15 +231,66 @@
             document.body.classList.add('dark-theme');
             try { localStorage.setItem('appTheme', 'dark'); } catch (err) {}
             if (themeLabel) themeLabel.textContent = 'ডার্ক থিম';
-            if (themeMeta) themeMeta.content = '#0f172a';
+            if (themeMeta) themeMeta.content = '#450a0a';
           } else {
             document.body.classList.remove('dark-theme');
             try { localStorage.setItem('appTheme', 'default'); } catch (err) {}
             if (themeLabel) themeLabel.textContent = 'ডিফল্ট থিম';
-            if (themeMeta) themeMeta.content = '#3b82f6';
+            if (themeMeta) themeMeta.content = '#ABA0EB';
           }
         });
       }
+
+      // ==========================================
+      // 🆕 Mobile Bottom Nav Logic (Active Rises)
+      // ==========================================
+      const bnavDashboard   = document.getElementById('bnav-dashboard');
+      const bnavTransaction = document.getElementById('bnav-transaction');
+      const bnavForms       = document.getElementById('bnav-forms');
+      const bnavFilter      = document.getElementById('bnav-filter');
+      const bnavSettings    = document.getElementById('bnav-settings');
+
+      // সব বাটন থেকে active ক্লাস সরিয়ে নতুন বাটনে active ক্লাস দেওয়ার ফাংশন
+      function setActiveBottomNav(activeBtn) {
+        const allNavItems = document.querySelectorAll('.bottom-nav .nav-item');
+        allNavItems.forEach(item => item.classList.remove('active'));
+        if (activeBtn) activeBtn.classList.add('active');
+      }
+
+      if (bnavDashboard) bnavDashboard.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        closeMenu(); 
+        setActiveBottomNav(bnavDashboard);
+        document.getElementById('nav-dashboard').click();
+      });
+      
+      if (bnavTransaction) bnavTransaction.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        closeMenu();
+        setActiveBottomNav(bnavTransaction);
+        document.getElementById('nav-submit').click(); 
+      });
+      
+      if (bnavForms) bnavForms.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        closeMenu();
+        setActiveBottomNav(bnavForms);
+        document.getElementById('nav-forms').click(); 
+      });
+      
+      if (bnavFilter) bnavFilter.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        closeMenu();
+        setActiveBottomNav(bnavFilter);
+        document.getElementById('nav-filter').click();
+      });
+      
+      if (bnavSettings) bnavSettings.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        closeMenu();
+        setActiveBottomNav(bnavSettings);
+        document.getElementById('nav-settings').click();
+      });
     });
   </script>
 
