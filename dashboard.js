@@ -1,12 +1,247 @@
 // ============================================
-// dashboard.js — সম্পূর্ণ সংশোধিত
+// dashboard.js — সম্পূর্ণ (Wallet Slider + Account No)
 // ============================================
 
 let unsubUserDoc = null;
 let unsubTransactions = null;
+let unsubWallets = null;
+let allWalletData = [];
+let dashboardUserName = 'ব্যবহারকারী';
 
+// ============================================
+// 🆕 ওয়ালেট স্লাইডার CSS (একবার inject)
+// ============================================
+(function injectWalletSliderCSS() {
+  if (document.getElementById('wallet-slider-style')) return;
+  const style = document.createElement('style');
+  style.id = 'wallet-slider-style';
+  style.textContent = `
+    .wallet-slider-wrapper {
+      width: 100%;
+      max-width: 360px;
+      position: relative;
+      overflow: hidden;
+      border-radius: 28px;
+      touch-action: pan-y;
+      user-select: none;
+      cursor: grab;
+      margin: 0 auto;
+    }
+    .wallet-slider-wrapper:active { cursor: grabbing; }
+
+    .wallet-slider-track {
+      display: flex;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .wallet-slider-track.dragging { transition: none; }
+
+    .wallet-card {
+      min-width: 100%;
+      height: 230px;
+      border-radius: 28px;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: white;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 20px 35px -8px rgba(0, 0, 0, 0.6), 0 8px 12px -4px rgba(0, 0, 0, 0.3);
+      flex-shrink: 0;
+      box-sizing: border-box;
+    }
+    .wallet-card::before {
+      content: '';
+      position: absolute;
+      top: -50%; left: -20%;
+      width: 150%; height: 150%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.25) 0%, transparent 70%);
+      transform: rotate(25deg);
+      pointer-events: none;
+    }
+    .wallet-card.card-bkash {
+      background: linear-gradient(135deg, #e2136e 0%, #b00b57 100%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .wallet-card.card-nagad {
+      background: linear-gradient(135deg, #f7941d 0%, #d97800 100%);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .wallet-card.card-rocket {
+      background: linear-gradient(135deg, #8b2d8b 0%, #5c1d5c 100%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .wallet-card.card-upay {
+      background: linear-gradient(135deg, #ff6b00 0%, #cc5500 100%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .wallet-card.card-bank {
+      background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .wallet-card.card-cash {
+      background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .wallet-card.card-default {
+      background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .wallet-card.card-total {
+      background: linear-gradient(135deg, #6366f1 0%, #4338ca 50%, #312e81 100%);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    .wallet-card.wallet-card-loading,
+    .wallet-card.wallet-card-empty {
+      background: linear-gradient(135deg, #374151 0%, #1f2937 100%);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .wallet-card .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      position: relative;
+      z-index: 1;
+    }
+    .wallet-card .chip {
+      width: 42px; height: 32px;
+      background: linear-gradient(145deg, #e6c27a, #b89b4b);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.2), 0 2px 5px rgba(0, 0, 0, 0.2);
+    }
+    .wallet-card .chip::after {
+      content: '';
+      width: 26px; height: 18px;
+      border: 1px solid rgba(0, 0, 0, 0.2);
+      border-radius: 4px;
+      background: repeating-linear-gradient(45deg, #c9a84b, #c9a84b 3px, #e6c27a 3px, #e6c27a 6px);
+    }
+    .wallet-card .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      max-width: 60%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .wallet-card .bkash-brand { font-style: italic; }
+    .wallet-card .nagad-brand { font-style: normal; text-transform: lowercase; }
+    .wallet-card .total-brand { font-size: 18px; }
+
+    .wallet-card .balance-section {
+      position: relative;
+      z-index: 1;
+      margin: 4px 0;
+    }
+    .wallet-card .balance-label {
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      opacity: 0.85;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+    .wallet-card .balance-amount {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .wallet-card .balance-amount .currency {
+      font-size: 18px;
+      font-weight: 600;
+      opacity: 0.9;
+    }
+    .wallet-card .card-number {
+      font-size: 15px;
+      letter-spacing: 2px;
+      font-weight: 600;
+      font-family: 'Courier New', monospace;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+      margin: 6px 0 4px;
+      word-spacing: 6px;
+      opacity: 0.95;
+      position: relative;
+      z-index: 1;
+    }
+    .wallet-card .card-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      font-size: 12px;
+      opacity: 0.95;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      position: relative;
+      z-index: 1;
+    }
+    .wallet-card .card-holder { display: flex; flex-direction: column; max-width: 60%; }
+    .wallet-card .label {
+      font-size: 9px;
+      letter-spacing: 1px;
+      opacity: 0.8;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .wallet-card .value {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .wallet-card .expiry {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    .wallet-card .expiry .value { font-size: 13px; font-weight: 600; }
+
+    .wallet-slider-dots {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+      justify-content: center;
+    }
+    .wallet-slider-dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+    .wallet-slider-dot.active {
+      background: #ffffff;
+      width: 26px;
+      border-radius: 6px;
+    }
+
+    @media (max-width: 400px) {
+      .wallet-card { height: 220px; padding: 18px 20px; }
+      .wallet-card .balance-amount { font-size: 28px; }
+      .wallet-card .card-number { font-size: 13px; }
+      .wallet-card .brand { font-size: 20px; }
+    }
+  `;
+  document.head.appendChild(style);
+})();
+
+// ============================================
+// MAIN DASHBOARD
+// ============================================
 function loadDashboardSummary() {
-  // 🔧 guard
   if (typeof currentUser === 'undefined' || !currentUser) {
     console.warn('loadDashboardSummary: currentUser not ready');
     return;
@@ -17,16 +252,16 @@ function loadDashboardSummary() {
 
   if (unsubUserDoc) { try { unsubUserDoc(); } catch (e) {} unsubUserDoc = null; }
   if (unsubTransactions) { try { unsubTransactions(); } catch (e) {} unsubTransactions = null; }
+  if (unsubWallets) { try { unsubWallets(); } catch (e) {} unsubWallets = null; }
 
   content.innerHTML = `
     <h2 class="titel">ড্যাশবোর্ড</h2>
 
+    <!-- Summary কার্ড -->
     <div id="summary" class="summary-container">
       <div class="summary-card income">
         <div class="card-top">
-          <div class="summary-icon-bg">
-            <i class="fas fa-money-bill-wave"></i>
-          </div>
+          <div class="summary-icon-bg"><i class="fas fa-money-bill-wave"></i></div>
           <div class="card-info">
             <h3>মোট আয়</h3>
             <p><span id="totalIncome">০</span> ৳</p>
@@ -37,9 +272,7 @@ function loadDashboardSummary() {
 
       <div class="summary-card expense">
         <div class="card-top">
-          <div class="summary-icon-bg">
-            <i class="fas fa-wallet"></i>
-          </div>
+          <div class="summary-icon-bg"><i class="fas fa-wallet"></i></div>
           <div class="card-info">
             <h3>মোট ব্যয়</h3>
             <p><span id="totalExpense">০</span> ৳</p>
@@ -50,9 +283,7 @@ function loadDashboardSummary() {
 
       <div class="summary-card balance">
         <div class="card-top">
-          <div class="summary-icon-bg">
-            <i class="fas fa-wallet"></i>
-          </div>
+          <div class="summary-icon-bg"><i class="fas fa-wallet"></i></div>
           <div class="card-info">
             <h3>বর্তমান ব্যালেন্স</h3>
             <p><span id="balance">০</span> ৳</p>
@@ -62,6 +293,22 @@ function loadDashboardSummary() {
       </div>
     </div>
 
+    <!-- 🆕 ওয়ালেট স্লাইডিং কার্ড (Summary-এর নিচে, ১ নং চার্টের উপরে) -->
+    <div id="walletSliderSection" style="margin: 20px 0 25px; display: flex; flex-direction: column; align-items: center;">
+      <div class="wallet-slider-wrapper" id="walletSliderWrapper">
+        <div class="wallet-slider-track" id="walletSliderTrack">
+          <div class="wallet-card wallet-card-loading">
+            <div style="display:flex;align-items:center;justify-content:center;height:100%;">
+              <i class="fas fa-spinner fa-spin" style="font-size:28px;"></i>
+              <span style="margin-left:12px;">ওয়ালেট লোড হচ্ছে...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="wallet-slider-dots" id="walletSliderDots"></div>
+    </div>
+
+    <!-- ১ নং চার্ট (fuel gauge + saving trend) -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px;">
       <div class="chart-wrapper" style="background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <div id="fuel-gauge" style="width: 100%; height: 100%;"></div>
@@ -96,6 +343,22 @@ function loadDashboardSummary() {
 
   const db = firebase.firestore();
   const userRef = db.collection("users").doc(currentUser.uid);
+
+  // ইউজারের আসল নাম লোড
+  db.collection('users').doc(currentUser.uid).get()
+    .then(doc => {
+      if (doc.exists && doc.data() && doc.data().name) {
+        dashboardUserName = String(doc.data().name).trim() || 'ব্যবহারকারী';
+      } else if (currentUser && currentUser.displayName) {
+        dashboardUserName = currentUser.displayName;
+      }
+      if (allWalletData.length > 0) {
+        rerenderWalletCards();
+      }
+    })
+    .catch(e => console.warn('user name load error:', e));
+
+  loadWalletCards(db, currentUser.uid);
 
   unsubUserDoc = userRef.onSnapshot(userDoc => {
     const userData = userDoc.data() || {};
@@ -166,6 +429,308 @@ function loadDashboardSummary() {
 
     }, err => console.error("Transactions snapshot error:", err));
   }, err => console.error("User snapshot error:", err));
+}
+
+// ============================================
+// 🆕 ওয়ালেট স্লাইডার — STATE
+// ============================================
+let walletSliderState = {
+  currentIndex: 0,
+  totalSlides: 0,
+  autoTimer: null
+};
+
+// ============================================
+// 🆕 ওয়ালেট কার্ড লোড (শুধু ইউজারের নিজের ওয়ালেট)
+// ============================================
+function loadWalletCards(db, uid) {
+  if (unsubWallets) { try { unsubWallets(); } catch (e) {} unsubWallets = null; }
+
+  unsubWallets = db.collection("users").doc(uid)
+    .collection("wallets")
+    .onSnapshot(snapshot => {
+      allWalletData = [];
+      snapshot.forEach(doc => {
+        allWalletData.push({ id: doc.id, ...doc.data() });
+      });
+
+      allWalletData.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
+
+      rerenderWalletCards();
+
+    }, err => {
+      console.error("Wallet snapshot error:", err);
+      const track = document.getElementById("walletSliderTrack");
+      if (track) {
+        track.innerHTML = `
+          <div class="wallet-card wallet-card-empty">
+            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;">
+              <i class="fas fa-exclamation-triangle" style="font-size:36px;margin-bottom:10px;"></i>
+              <p>ওয়ালেট লোডে সমস্যা</p>
+            </div>
+          </div>`;
+      }
+    });
+}
+
+// ============================================
+// 🆕 কার্ড রেন্ডার
+// ============================================
+function rerenderWalletCards() {
+  const track = document.getElementById("walletSliderTrack");
+  const dotsEl = document.getElementById("walletSliderDots");
+  if (!track || !dotsEl) return;
+
+  stopWalletAutoSlide();
+
+  if (allWalletData.length === 0) {
+    track.style.transform = 'translateX(0%)';
+    track.innerHTML = `
+      <div class="wallet-card wallet-card-empty">
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;">
+          <i class="fas fa-wallet" style="font-size:42px;opacity:0.5;margin-bottom:12px;"></i>
+          <p style="font-size:16px;font-weight:600;">কোনো ওয়ালেট নেই</p>
+          <p style="font-size:13px;opacity:0.8;margin-top:4px;">সেটিংস থেকে যোগ করুন</p>
+        </div>
+      </div>`;
+    dotsEl.innerHTML = '';
+    walletSliderState.totalSlides = 0;
+    walletSliderState.currentIndex = 0;
+    return;
+  }
+
+  const totalBalance = allWalletData.reduce((s, w) => s + (Number(w.balance) || 0), 0);
+  const userName = dashboardUserName || 'ব্যবহারকারী';
+
+  let cardsHtml = '';
+  allWalletData.forEach(w => {
+    cardsHtml += buildWalletCardHtml(w, userName);
+  });
+
+  if (allWalletData.length > 1) {
+    cardsHtml += buildTotalCardHtml(totalBalance, userName);
+  }
+
+  track.style.transform = 'translateX(0%)';
+  track.innerHTML = cardsHtml;
+
+  const totalCards = track.querySelectorAll('.wallet-card').length;
+  walletSliderState.totalSlides = totalCards;
+  walletSliderState.currentIndex = 0;
+
+  dotsEl.innerHTML = '';
+  for (let i = 0; i < totalCards; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'wallet-slider-dot' + (i === 0 ? ' active' : '');
+    dot.dataset.index = i;
+    dot.addEventListener('click', () => {
+      goToWalletSlide(i);
+      restartWalletAutoSlide();
+    });
+    dotsEl.appendChild(dot);
+  }
+
+  updateWalletSlide(0);
+  setupWalletSwipe();
+  restartWalletAutoSlide();
+}
+
+// ---- ব্র্যান্ড ডিটেক্ট ----
+function detectWalletBrand(name) {
+  const n = String(name || '').toLowerCase();
+  if (n.includes('বিকাশ') || n.includes('bkash')) {
+    return { class: 'card-bkash', brand: 'bKash', brandClass: 'bkash-brand', icon: 'fa-mobile-alt' };
+  }
+  if (n.includes('নগদ') || n.includes('nagad')) {
+    return { class: 'card-nagad', brand: 'Nagad', brandClass: 'nagad-brand', icon: 'fa-mobile-alt' };
+  }
+  if (n.includes('রকেট') || n.includes('rocket')) {
+    return { class: 'card-rocket', brand: 'Rocket', brandClass: 'rocket-brand', icon: 'fa-mobile-alt' };
+  }
+  if (n.includes('ব্যাংক') || n.includes('bank')) {
+    return { class: 'card-bank', brand: 'Bank', brandClass: 'bank-brand', icon: 'fa-university' };
+  }
+  if (n.includes('ক্যাশ') || n.includes('cash')) {
+    return { class: 'card-cash', brand: 'Cash', brandClass: 'cash-brand', icon: 'fa-money-bill-wave' };
+  }
+  if (n.includes('উপায়') || n.includes('upay')) {
+    return { class: 'card-upay', brand: 'Upay', brandClass: 'upay-brand', icon: 'fa-mobile-alt' };
+  }
+  return { class: 'card-default', brand: name || 'Wallet', brandClass: 'default-brand', icon: 'fa-wallet' };
+}
+
+// ---- একটি wallet কার্ড HTML (অ্যাকাউন্ট নম্বর সহ) ----
+function buildWalletCardHtml(w, userName) {
+  const brand = detectWalletBrand(w.name);
+  const bal = Number(w.balance) || 0;
+
+  // 🆕 অ্যাকাউন্ট নম্বর
+  const accountNo = (w.accountNo && String(w.accountNo).trim()) ? String(w.accountNo).trim() : '';
+  const displayNo = accountNo
+    ? accountNo.replace(/(.{4})/g, '$1 ').trim()
+    : 'অ্যাকাউন্ট নম্বর নেই';
+
+  return `
+    <div class="wallet-card ${brand.class}">
+      <div class="card-top">
+        <div class="chip"></div>
+        <div class="brand ${brand.brandClass}">
+          <i class="fas ${brand.icon}" style="font-size:20px;margin-right:4px;"></i>
+          <span>${escapeHtml(brand.brand)}</span>
+        </div>
+      </div>
+
+      <div class="balance-section">
+        <div class="balance-label">বর্তমান ব্যালেন্স</div>
+        <div class="balance-amount">
+          <span class="currency">৳</span>
+          <span>${toBanglaNumber(bal)}</span>
+        </div>
+      </div>
+
+      <div class="card-number" style="${accountNo ? '' : 'opacity:0.5;font-size:13px;'}">
+        ${escapeHtml(displayNo)}
+      </div>
+
+      <div class="card-bottom">
+        <div class="card-holder">
+          <span class="label">কার্ড হোল্ডার</span>
+          <span class="value">${escapeHtml(userName).toUpperCase()}</span>
+        </div>
+        <div class="expiry">
+          <span class="label">ওয়ালেট</span>
+          <span class="value">${escapeHtml(w.name || '—')}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ---- মোট ব্যালেন্স কার্ড ----
+function buildTotalCardHtml(total, userName) {
+  return `
+    <div class="wallet-card card-total">
+      <div class="card-top">
+        <div class="chip"></div>
+        <div class="brand total-brand">
+          <i class="fas fa-coins" style="font-size:20px;margin-right:4px;"></i>
+          <span>মোট ব্যালেন্স</span>
+        </div>
+      </div>
+
+      <div class="balance-section">
+        <div class="balance-label">সব ওয়ালেটের সমষ্টি</div>
+        <div class="balance-amount">
+          <span class="currency">৳</span>
+          <span>${toBanglaNumber(total)}</span>
+        </div>
+      </div>
+
+      <div class="card-number" style="opacity:0.9;">
+        ${toBanglaNumber(allWalletData.length)} টি ওয়ালেট
+      </div>
+
+      <div class="card-bottom">
+        <div class="card-holder">
+          <span class="label">কার্ড হোল্ডার</span>
+          <span class="value">${escapeHtml(userName).toUpperCase()}</span>
+        </div>
+        <div class="expiry">
+          <span class="label">মোট</span>
+          <span class="value">${toBanglaNumber(Math.floor(total))} ৳</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function goToWalletSlide(index) {
+  const total = walletSliderState.totalSlides;
+  if (total <= 0) return;
+  if (index < 0) index = 0;
+  if (index >= total) index = total - 1;
+  walletSliderState.currentIndex = index;
+  updateWalletSlide(index);
+}
+
+function updateWalletSlide(index) {
+  const track = document.getElementById("walletSliderTrack");
+  const dots = document.querySelectorAll("#walletSliderDots .wallet-slider-dot");
+  if (!track) return;
+  const translate = -index * 100;
+  track.style.transform = `translateX(${translate}%)`;
+  dots.forEach((d, i) => d.classList.toggle('active', i === index));
+}
+
+function setupWalletSwipe() {
+  const wrapper = document.getElementById("walletSliderWrapper");
+  const track = document.getElementById("walletSliderTrack");
+  if (!wrapper || !track || wrapper.dataset.swipeReady === "1") return;
+  wrapper.dataset.swipeReady = "1";
+
+  let startX = 0, diffX = 0, dragging = false;
+
+  const getX = (e) => e.touches ? e.touches[0].clientX : e.clientX;
+
+  const onStart = (e) => {
+    dragging = true;
+    startX = getX(e);
+    diffX = 0;
+    track.classList.add("dragging");
+    stopWalletAutoSlide();
+  };
+  const onMove = (e) => {
+    if (!dragging) return;
+    diffX = getX(e) - startX;
+    const wrapperW = wrapper.offsetWidth || 1;
+    const pct = (diffX / wrapperW) * 100;
+    const newT = -walletSliderState.currentIndex * 100 + pct;
+    track.style.transform = `translateX(${newT}%)`;
+  };
+  const onEnd = () => {
+    if (!dragging) return;
+    dragging = false;
+    track.classList.remove("dragging");
+    const threshold = 50;
+    if (diffX < -threshold) goToWalletSlide(walletSliderState.currentIndex + 1);
+    else if (diffX > threshold) goToWalletSlide(walletSliderState.currentIndex - 1);
+    else updateWalletSlide(walletSliderState.currentIndex);
+    restartWalletAutoSlide();
+  };
+
+  wrapper.addEventListener("mousedown", onStart);
+  wrapper.addEventListener("mousemove", onMove);
+  wrapper.addEventListener("mouseup", onEnd);
+  wrapper.addEventListener("mouseleave", () => { if (dragging) onEnd(); });
+
+  wrapper.addEventListener("touchstart", onStart, { passive: true });
+  wrapper.addEventListener("touchmove", onMove, { passive: true });
+  wrapper.addEventListener("touchend", onEnd);
+}
+
+function stopWalletAutoSlide() {
+  if (walletSliderState.autoTimer) {
+    clearInterval(walletSliderState.autoTimer);
+    walletSliderState.autoTimer = null;
+  }
+}
+
+function restartWalletAutoSlide() {
+  stopWalletAutoSlide();
+  if (walletSliderState.totalSlides <= 1) return;
+  walletSliderState.autoTimer = setInterval(() => {
+    const next = (walletSliderState.currentIndex + 1) % walletSliderState.totalSlides;
+    goToWalletSlide(next);
+  }, 4500);
 }
 
 // ============================================
@@ -442,7 +1007,6 @@ function drawCategoryChart(incomeData, expenseData) {
       id: 'centerText',
       afterDraw(chart) {
         if (!hasData) return;
-        // 🔧 v4: getDatasetMeta(0)
         const meta = chart.getDatasetMeta ? chart.getDatasetMeta(0) : (chart._metasets && chart._metasets[0]);
         const firstArc = meta && meta.data && meta.data[0];
         const outerRadius = firstArc && firstArc.outerRadius;
