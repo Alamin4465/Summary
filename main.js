@@ -1,5 +1,5 @@
 // ============================================
-// main.js — সম্পূর্ণ (Hover Dropdown Settings)
+// main.js — সম্পূর্ণ (Button Based Settings)
 // ============================================
 
 // Global Variables
@@ -105,156 +105,87 @@ function activate(button, sectionName) {
 }
 
 // ============================================
-// HOVER DROPDOWN SETTINGS PAGE
+// SETTINGS PAGE (Button Based)
 // ============================================
 function loadSettingsPage() {
   const content = document.getElementById('content');
   if (!content) return;
 
   content.innerHTML = `
-    <style>
-      .settings-wrapper {
-        position: relative;
-        max-width: 600px;
-        margin: 20px auto;
-        font-family: 'SolaimanLipi', sans-serif;
-      }
-      .settings-main-btn {
-        background: var(--glass-bg);
-        border: 1px solid var(--glass-border);
-        padding: 15px 20px;
-        border-radius: 12px;
-        color: white;
-        font-size: 18px;
-        font-weight: bold;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        user-select: none;
-      }
-      .settings-hover-menu {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        margin-top: 5px;
-        background: rgba(30, 41, 59, 0.95);
-        backdrop-filter: blur(10px);
-        border: 1px solid var(--glass-border);
-        border-radius: 12px;
-        display: none;
-        flex-direction: column;
-        width: 250px;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-        z-index: 100;
-        overflow: hidden;
-      }
-      /* মাউস আনলেই মেনু ওপেন হবে */
-      .settings-wrapper:hover .settings-hover-menu {
-        display: flex;
-      }
-      .settings-menu-item {
-        padding: 12px 20px;
-        cursor: pointer;
-        color: #e2e8f0;
-        border-bottom: 1px solid rgba(255,255,255,0.05);
-        transition: 0.2s;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      .settings-menu-item:hover {
-        background: rgba(59, 130, 246, 0.3);
-        color: white;
-      }
-      
-      /* সাব-মেনু প্যানেল (ক্যাটাগরি বা ওয়ালেট ক্লিক করলে দেখাবে) */
-      .settings-sub-panel {
-        margin-top: 20px;
-        background: var(--glass-bg);
-        border: 1px solid var(--glass-border);
-        border-radius: 12px;
-        padding: 20px;
-        display: none;
-      }
-    </style>
-
     <h2 class="titel">সেটিংস</h2>
 
-    <div class="settings-wrapper">
-      <!-- মেইন বাটন -->
-      <div class="settings-main-btn">
+    <div class="settings-section">
+      <div class="settings-title">
         <i class="fas fa-cog"></i> সেটিংস ম্যানেজমেন্ট
-        <i class="fas fa-caret-down" style="margin-left: auto;"></i>
       </div>
 
-      <!-- হোভার করলে ড্রপডাউন -->
-      <div class="settings-hover-menu">
-        <div class="settings-menu-item" onclick="showSettingsSubPanel('category')">
+      <!-- মেইন বাটন ট্যাব -->
+      <div class="manage-tabs">
+        <button class="manage-tab-btn active" id="tab-btn-category" onclick="showSettingsTab('category')">
           <i class="fas fa-folder-open"></i> ক্যাটাগরি
-        </div>
-        <div class="settings-menu-item" onclick="showSettingsSubPanel('wallet')">
+        </button>
+        <button class="manage-tab-btn" id="tab-btn-wallet" onclick="showSettingsTab('wallet')">
           <i class="fas fa-wallet"></i> ওয়ালেট
+        </button>
+      </div>
+
+      <!-- ক্যাটাগরি এরিয়া -->
+      <div id="manage-category-area" style="display: block;">
+        <div class="manage-tabs" style="margin-top: 10px;">
+          <button class="manage-tab-btn active" id="btn-cat-income" onclick="setCategoryType('income')">আয়</button>
+          <button class="manage-tab-btn" id="btn-cat-expense" onclick="setCategoryType('expense')">ব্যয়</button>
+        </div>
+
+        <input type="text" id="newCategoryInput" class="form-input" placeholder="নতুন ক্যাটাগরির নাম..." />
+        <div class="btn-row">
+          <button id="addCategoryBtn" onclick="addNewCategory()" style="background: var(--success-dark);"><i class="fas fa-plus"></i> যোগ করুন</button>
+        </div>
+
+        <div id="categoryListContainer" class="settings-list">
+          <!-- লিস্ট -->
         </div>
       </div>
+
+      <!-- ওয়ালেট এরিয়া -->
+      <div id="manage-wallet-area" style="display: none;">
+        <input type="text" id="newWalletInput" class="form-input" placeholder="নতুন ওয়ালেটের নাম (যেমন: Bkash)..." />
+        <input type="text" id="newWalletAccountInput" class="form-input" placeholder="অ্যাকাউন্ট নম্বর (যেমন: 01712345678)..." />
+        <div class="btn-row">
+          <button id="addWalletBtn" onclick="addNewWallet()" style="background: var(--success-dark);"><i class="fas fa-plus"></i> ওয়ালেট যোগ করুন</button>
+        </div>
+
+        <div id="walletListContainer" class="settings-list">
+          <!-- লিস্ট -->
+        </div>
+      </div>
+
+      <p id="statusMsg"></p>
     </div>
-
-    <!-- ক্যাটাগরি প্যানেল -->
-    <div id="subPanel-category" class="settings-sub-panel">
-      <h3 style="color: white; margin-bottom: 15px;">ক্যাটাগরি ম্যানেজ</h3>
-      
-      <div style="display: flex; gap: 10px; margin-bottom: 15px;">
-        <button class="manage-tab-btn active" id="btn-cat-income" onclick="setCategoryType('income')" style="flex: 1; padding: 8px; border-radius: 6px; border: none; background: #4caf50; color: white; cursor: pointer; font-weight: bold;">আয়</button>
-        <button class="manage-tab-btn" id="btn-cat-expense" onclick="setCategoryType('expense')" style="flex: 1; padding: 8px; border-radius: 6px; border: none; background: rgba(255,255,255,0.1); color: white; cursor: pointer; font-weight: bold;">ব্যয়</button>
-      </div>
-
-      <div style="display: flex; gap: 10px; margin-bottom: 15px;">
-        <input type="text" id="newCategoryInput" class="form-input" placeholder="নতুন ক্যাটাগরির নাম..." style="flex: 1; padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.2); color: white;" />
-        <button onclick="addNewCategory()" style="padding: 10px 15px; border-radius: 8px; border: none; background: #3b82f6; color: white; cursor: pointer; font-weight: bold;"><i class="fas fa-plus"></i> যোগ</button>
-      </div>
-
-      <div id="categoryListContainer" style="display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto;">
-        <!-- লিস্ট -->
-      </div>
-    </div>
-
-    <!-- ওয়ালেট প্যানেল -->
-    <div id="subPanel-wallet" class="settings-sub-panel">
-      <h3 style="color: white; margin-bottom: 15px;">ওয়ালেট ম্যানেজ</h3>
-      
-      <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px;">
-        <input type="text" id="newWalletInput" class="form-input" placeholder="নতুন ওয়ালেটের নাম (যেমন: Bkash)..." style="padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.2); color: white;" />
-        <input type="text" id="newWalletAccountInput" class="form-input" placeholder="অ্যাকাউন্ট নম্বর (যেমন: 01712345678)..." style="padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.2); color: white;" />
-        <button onclick="addNewWallet()" style="padding: 10px; border-radius: 8px; border: none; background: #3b82f6; color: white; cursor: pointer; font-weight: bold;"><i class="fas fa-plus"></i> ওয়ালেট যোগ করুন</button>
-      </div>
-
-      <div id="walletListContainer" style="display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto;">
-        <!-- লিস্ট -->
-      </div>
-    </div>
-
-    <p id="statusMsg" style="text-align: center; margin-top: 15px; font-weight: bold;"></p>
   `;
 
-  // প্যানেল লুকানো অবস্থায় শুরু হবে
-  document.getElementById('subPanel-category').style.display = 'none';
-  document.getElementById('subPanel-wallet').style.display = 'none';
-
+  // ডিফল্ট ভাবে প্রথম ট্যাব ওপেন
+  showSettingsTab('category');
   loadCategoriesToSelect();
   loadWalletsToSelect();
 }
 
-// 🆕 ক্লিক করলে যে প্যানেলটি ওপেন হবে
-window.showSettingsSubPanel = function(type) {
-  const catPanel = document.getElementById('subPanel-category');
-  const walPanel = document.getElementById('subPanel-wallet');
-  
+// 🆕 ট্যাব ক্লিক করলে প্যানেল পরিবর্তন হবে
+window.showSettingsTab = function(type) {
+  const catBtn = document.getElementById('tab-btn-category');
+  const walBtn = document.getElementById('tab-btn-wallet');
+  const catArea = document.getElementById('manage-category-area');
+  const walArea = document.getElementById('manage-wallet-area');
+
   if (type === 'category') {
-    catPanel.style.display = 'block';
-    walPanel.style.display = 'none';
+    catBtn.classList.add('active');
+    walBtn.classList.remove('active');
+    catArea.style.display = 'block';
+    walArea.style.display = 'none';
   } else {
-    catPanel.style.display = 'none';
-    walPanel.style.display = 'block';
+    catBtn.classList.remove('active');
+    walBtn.classList.add('active');
+    catArea.style.display = 'none';
+    walArea.style.display = 'block';
   }
 };
 
