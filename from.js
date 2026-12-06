@@ -1,25 +1,23 @@
 // ============================================
-// from.js — সম্পূর্ণ সংশোধিত (Fixed Listener Leak + Race Condition)
+// from.js — সম্পূর্ণ (Realtime Update Fixed)
 // ============================================
 
-// 🔧 auth listener guard — multiple listener প্রতিরোধ
 let unsubFormsAuth = null;
-// 🔧 ভেতরের সব listener বাইরে রাখা হলো (leak fix)
-let unsubCategories = null;
-let unsubWallets = null;
-let unsubRecent = null;
-let unsubLoans = null;
-let unsubTransfers = null;
+let unsubFormsCategories = null;
+let unsubFormsWallets = null;
+let unsubFormsRecent = null;
+let unsubFormsLoans = null;
+let unsubFormsTransfers = null;
 
 function cleanupFormListeners() {
-  [unsubCategories, unsubWallets, unsubRecent, unsubLoans, unsubTransfers].forEach(fn => {
+  [unsubFormsCategories, unsubFormsWallets, unsubFormsRecent, unsubFormsLoans, unsubFormsTransfers].forEach(fn => {
     if (fn) { try { fn(); } catch (e) {} }
   });
-  unsubCategories = null;
-  unsubWallets = null;
-  unsubRecent = null;
-  unsubLoans = null;
-  unsubTransfers = null;
+  unsubFormsCategories = null;
+  unsubFormsWallets = null;
+  unsubFormsRecent = null;
+  unsubFormsLoans = null;
+  unsubFormsTransfers = null;
 }
 
 function escapeHtml(s) {
@@ -32,7 +30,6 @@ function escapeHtml(s) {
 }
 
 function lonefrom() {
-  // পুরনো listener unsubscribe
   if (unsubFormsAuth) {
     try { unsubFormsAuth(); } catch (e) {}
     unsubFormsAuth = null;
@@ -118,21 +115,14 @@ function lonefrom() {
 
         <form id="transferForm" class="form-column">
           <input class="form-input" type="date" id="transferDate" required>
-
           <select class="form-input" id="fromWalletSelect" required>
             <option value="">যে ওয়ালেট থেকে পাঠাবেন</option>
           </select>
-
           <select class="form-input" id="toWalletSelect" required>
             <option value="">যে ওয়ালেটে জমা হবে</option>
           </select>
-
-          <input class="form-input" type="number" id="transferAmount"
-                 placeholder="টাকার পরিমাণ" min="1" step="0.01" required>
-
-          <button type="submit" class="form-button" id="transferSubmitBtn" style="background:#8b5cf6;">
-            ট্রান্সফার করুন
-          </button>
+          <input class="form-input" type="number" id="transferAmount" placeholder="টাকার পরিমাণ" min="1" step="0.01" required>
+          <button type="submit" class="form-button" id="transferSubmitBtn" style="background:#8b5cf6;">ট্রান্সফার করুন</button>
         </form>
 
         <div id="transferStatusMsg" style="text-align:center; font-weight:600; min-height:20px; margin-top:10px;"></div>
@@ -140,12 +130,7 @@ function lonefrom() {
         <div style="overflow-x:auto; margin-top:15px;">
           <table id="transferTable" class="transaction-table">
             <thead>
-              <tr>
-                <th>তারিখ</th>
-                <th>থেকে</th>
-                <th>প্রতি</th>
-                <th>টাকা</th>
-              </tr>
+              <tr><th>তারিখ</th><th>থেকে</th><th>প্রতি</th><th>টাকা</th></tr>
             </thead>
             <tbody></tbody>
           </table>
@@ -197,7 +182,6 @@ function lonefrom() {
       setTimeout(() => { if (transferStatusMsg) transferStatusMsg.textContent = ""; }, 3000);
     }
 
-    // 🔧 Bangla formatting
     function formatBanglaNumber(number) {
       const engToBn = { 0: '০', 1: '১', 2: '২', 3: '৩', 4: '৪', 5: '৫', 6: '৬', 7: '৭', 8: '৮', 9: '৯' };
       return String(number).replace(/[0-9]/g, d => engToBn[d]);
@@ -215,12 +199,11 @@ function lonefrom() {
       return `${day} ${monthsBn[monthIdx]} ${year}`;
     }
 
-    // 🔧 Categories (real-time)
     function loadCategories(type) {
       if (!type) return;
-      if (unsubCategories) { try { unsubCategories(); } catch (e) {} unsubCategories = null; }
+      if (unsubFormsCategories) { try { unsubFormsCategories(); } catch (e) {} unsubFormsCategories = null; }
 
-      unsubCategories = userRef.collection("categories")
+      unsubFormsCategories = userRef.collection("categories")
         .where("type", "==", type)
         .onSnapshot(snapshot => {
           categorySelect.innerHTML = '<option value="">ক্যাটেগরি নির্বাচন করুন</option>';
@@ -242,11 +225,10 @@ function lonefrom() {
 
     typeSelect.addEventListener("change", () => loadCategories(typeSelect.value));
 
-    // 🔧 Wallets (real-time)
     function loadWallets() {
-      if (unsubWallets) { try { unsubWallets(); } catch (e) {} unsubWallets = null; }
+      if (unsubFormsWallets) { try { unsubFormsWallets(); } catch (e) {} unsubFormsWallets = null; }
 
-      unsubWallets = userRef.collection("wallets")
+      unsubFormsWallets = userRef.collection("wallets")
         .onSnapshot(snapshot => {
           const prevWalletSel     = walletSelect.value;
           const prevLoanWalletSel = loanWalletSelect.value;
@@ -306,7 +288,6 @@ function lonefrom() {
         }, err => console.error("ওয়ালেট লোডে সমস্যা: " + err.message));
     }
 
-    // 🔧 Transaction submit (race-condition safe)
     document.getElementById("transactionForm").addEventListener("submit", async e => {
       e.preventDefault();
       if (transSubmitBtn) transSubmitBtn.disabled = true;
@@ -334,11 +315,11 @@ function lonefrom() {
         }
 
         const batch = db.batch();
-
         const transRef = userRef.collection("transactions").doc();
+        
         batch.set(transRef, {
           date, type, category, amount, walletId,
-          timestamp: firebase.firestore.FieldValue.serverTimestamp()
+          createdAt: new Date().toISOString()
         });
 
         const walletRef = userRef.collection("wallets").doc(walletId);
@@ -356,10 +337,10 @@ function lonefrom() {
     });
 
     function loadRecentTransactions() {
-      if (unsubRecent) { try { unsubRecent(); } catch (e) {} unsubRecent = null; }
+      if (unsubFormsRecent) { try { unsubFormsRecent(); } catch (e) {} unsubFormsRecent = null; }
 
-      unsubRecent = userRef.collection("transactions")
-        .orderBy("timestamp", "desc").limit(10)
+      unsubFormsRecent = userRef.collection("transactions")
+        .limit(15) 
         .onSnapshot(snapshot => {
           lastTransactionsSnapshot = snapshot;
           renderTransactionsTable();
@@ -371,21 +352,49 @@ function lonefrom() {
       const container = document.getElementById("recent-transactions");
       if (!container) return;
 
+      const docsArray = lastTransactionsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      
+      docsArray.sort((a, b) => {
+        const dateA = a.date || '';
+        const dateB = b.date || '';
+        const timeA = a.createdAt || a.timestamp || '';
+        const timeB = b.createdAt || b.timestamp || '';
+        if (dateA === dateB) return String(timeB).localeCompare(String(timeA));
+        return String(dateB).localeCompare(String(dateA));
+      });
+
       let html = `<table class="transaction-table"><thead><tr><th>তারিখ</th><th>টাইপ</th><th>ক্যাটেগরি</th><th>ওয়ালেট</th><th>পরিমাণ</th></tr></thead><tbody>`;
+      
       let hasRow = false;
-      lastTransactionsSnapshot.forEach(doc => {
-        const d = doc.data();
-        if (!["income", "expense"].includes(d.type)) return;
+      docsArray.forEach(d => {
+        const validTypes = ["income", "expense", "transfer"];
+        if (!validTypes.includes(d.type)) return; 
+        
         hasRow = true;
-        const rowClass = d.type === "income" ? "income-row" : "expense-row";
-        const typeLabel = d.type === "income" ? "আয়" : "ব্যয়";
+        let rowClass = "";
+        let typeLabel = "";
+        
+        if (d.type === "income") { rowClass = "income-row"; typeLabel = "আয়"; }
+        else if (d.type === "expense") { rowClass = "expense-row"; typeLabel = "ব্যয়"; }
+        else { rowClass = "loan-row"; typeLabel = "ট্রান্সফার"; }
+
         let walletName = '—';
         if (d.walletId) {
           const w = allWallets.find(x => x.id === d.walletId);
           if (w) walletName = w.name;
+        } else if (d.fromWalletName && d.toWalletName) {
+          walletName = `${d.fromWalletName} ➔ ${d.toWalletName}`;
         }
-        html += `<tr class="${rowClass}"><td>${formatDateToBangla(d.date)}</td><td>${typeLabel}</td><td>${escapeHtml(d.category)}</td><td>${escapeHtml(walletName)}</td><td>${formatBanglaNumber(d.amount)} ৳</td></tr>`;
+
+        html += `<tr class="${rowClass}">
+          <td>${formatDateToBangla(d.date)}</td>
+          <td>${typeLabel}</td>
+          <td>${escapeHtml(d.category)}</td>
+          <td>${escapeHtml(walletName)}</td>
+          <td>${formatBanglaNumber(d.amount)} ৳</td>
+        </tr>`;
       });
+      
       if (!hasRow) {
         html += `<tr><td colspan="5" style="text-align:center; color:#6b7280;">কোনো লেনদেন নেই</td></tr>`;
       }
@@ -393,7 +402,6 @@ function lonefrom() {
       container.innerHTML = html;
     }
 
-    // 🔧 Loan section
     function renderLoanSection() {
       const container = document.getElementById('loanNameContainer');
       const typeSelectLoan = document.getElementById('loanType');
@@ -525,11 +533,11 @@ function lonefrom() {
           }
 
           const batch = db.batch();
-
           const transRef = userRef.collection("transactions").doc();
+          
           batch.set(transRef, {
             name, type: entryType, category, amount, date, walletId,
-            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            createdAt: new Date().toISOString()
           });
 
           const walletRef = userRef.collection("wallets").doc(walletId);
@@ -554,10 +562,10 @@ function lonefrom() {
 
     let loanChartInstance = null;
     function loadLoansRealtime() {
-      if (unsubLoans) { try { unsubLoans(); } catch (e) {} unsubLoans = null; }
+      if (unsubFormsLoans) { try { unsubFormsLoans(); } catch (e) {} unsubFormsLoans = null; }
 
-      unsubLoans = userRef.collection("transactions")
-        .orderBy("timestamp", "desc").onSnapshot(snapshot => {
+      unsubFormsLoans = userRef.collection("transactions")
+        .onSnapshot(snapshot => {
           lastLoanSnapshot = snapshot;
           renderLoans();
         }, err => console.error("Loan realtime error:", err));
@@ -569,10 +577,20 @@ function lonefrom() {
       if (!tbody) return;
       tbody.innerHTML = '';
 
+      const docsArray = lastLoanSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      
+      docsArray.sort((a, b) => {
+        const dateA = a.date || '';
+        const dateB = b.date || '';
+        const timeA = a.createdAt || a.timestamp || '';
+        const timeB = b.createdAt || b.timestamp || '';
+        if (dateA === dateB) return String(timeB).localeCompare(String(timeA));
+        return String(dateB).localeCompare(String(dateA));
+      });
+
       let summaryByPerson = {}, totalLoan = 0, totalRepayment = 0;
 
-      lastLoanSnapshot.forEach(doc => {
-        const d = doc.data();
+      docsArray.forEach(d => {
         if (!["লোন গ্রহণ", "লোন পরিশোধ"].includes(d.category)) return;
         if (!d.name) return;
 
@@ -637,9 +655,7 @@ function lonefrom() {
           labels: hasData ? ['লোন গ্রহণ', 'পরিশোধ', 'বাকি'] : ['কোনো ডাটা নেই'],
           datasets: [{
             data: hasData ? [totalLoan, totalRepayment, Math.max(remaining, 0)] : [1],
-            backgroundColor: hasData
-              ? ['#4caf50', '#f44336', '#2196f3']
-              : ['#9ca3af'],
+            backgroundColor: hasData ? ['#4caf50', '#f44336', '#2196f3'] : ['#9ca3af'],
             hoverOffset: hasData ? 10 : 0
           }]
         },
@@ -647,32 +663,18 @@ function lonefrom() {
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
-            title: {
-              display: true,
-              text: hasData ? 'লোন গ্রহণ বনাম পরিশোধ (৳)' : 'কোনো লোন ডাটা নেই',
-              font: { size: 16 }
-            },
-            tooltip: {
-              enabled: hasData,
-              callbacks: {
-                label: function (ctx) {
-                  return `${ctx.label}: ${formatBanglaNumber(ctx.parsed)} টাকা`;
-                }
-              }
-            },
+            title: { display: true, text: hasData ? 'লোন গ্রহণ বনাম পরিশোধ (৳)' : 'কোনো লোন ডাটা নেই', font: { size: 16 } },
+            tooltip: { enabled: hasData, callbacks: { label: function (ctx) { return `${ctx.label}: ${formatBanglaNumber(ctx.parsed)} টাকা`; } } },
             legend: { display: hasData }
           }
         }
       });
     }
 
-    // 🔧 Transfers realtime
     function loadTransfersRealtime() {
-      if (unsubTransfers) { try { unsubTransfers(); } catch (e) {} unsubTransfers = null; }
+      if (unsubFormsTransfers) { try { unsubFormsTransfers(); } catch (e) {} unsubFormsTransfers = null; }
 
-      unsubTransfers = userRef.collection("transactions")
-        .where("category", "==", "ওয়ালেট ট্রান্সফার")
-        .orderBy("timestamp", "desc")
+      unsubFormsTransfers = userRef.collection("transactions")
         .onSnapshot(snapshot => {
           lastTransferSnapshot = snapshot;
           renderTransfers();
@@ -689,10 +691,27 @@ function lonefrom() {
         return;
       }
 
-      lastTransferSnapshot.forEach(doc => {
-        const d = doc.data();
-        if (d.category !== "ওয়ালেট ট্রান্সফার") return;
+      const docsArray = lastTransferSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      
+      const transferList = docsArray.filter(d => {
+        return d.type === "transfer" || d.category === "ওয়ালেট ট্রান্সফার";
+      });
 
+      transferList.sort((a, b) => {
+        const dateA = a.date || '';
+        const dateB = b.date || '';
+        const timeA = a.createdAt || a.timestamp || '';
+        const timeB = b.createdAt || b.timestamp || '';
+        if (dateA === dateB) return String(timeB).localeCompare(String(timeA));
+        return String(dateB).localeCompare(String(dateA));
+      });
+
+      if (transferList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#6b7280;">কোনো ট্রান্সফার নেই</td></tr>`;
+        return;
+      }
+
+      transferList.forEach(d => {
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${formatDateToBangla(d.date)}</td>
@@ -734,7 +753,6 @@ function lonefrom() {
         }
 
         const batch = db.batch();
-
         const transRef = userRef.collection("transactions").doc();
 
         batch.set(transRef, {
@@ -746,18 +764,14 @@ function lonefrom() {
           fromWalletName: fromWallet.name,
           toWalletName: toWallet.name,
           amount,
-          timestamp: firebase.firestore.FieldValue.serverTimestamp()
+          createdAt: new Date().toISOString() 
         });
 
         const fromRef = userRef.collection("wallets").doc(fromId);
-        batch.update(fromRef, {
-          balance: firebase.firestore.FieldValue.increment(-amount)
-        });
+        batch.update(fromRef, { balance: firebase.firestore.FieldValue.increment(-amount) });
 
         const toRef = userRef.collection("wallets").doc(toId);
-        batch.update(toRef, {
-          balance: firebase.firestore.FieldValue.increment(amount)
-        });
+        batch.update(toRef, { balance: firebase.firestore.FieldValue.increment(amount) });
 
         await batch.commit();
         e.target.reset();
@@ -769,7 +783,6 @@ function lonefrom() {
       }
     });
 
-    // Initial Load
     typeSelect.value = 'income';
     loadCategories('income');
     loadWallets();
@@ -779,7 +792,6 @@ function lonefrom() {
   });
 }
 
-// 🔧 Local showTab — global override প্রতিরোধ
 function showFromTab(event, tabId) {
   document.querySelectorAll("#fromsaction, #Lonesaction, #transferTab").forEach(t => t.style.display = "none");
   document.querySelectorAll("#content .tab-btn").forEach(b => b.classList.remove("active"));
