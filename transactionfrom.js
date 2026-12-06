@@ -1,5 +1,5 @@
 // ============================================
-// transactionfrom.js — সম্পূর্ণ (Fixed Filter + Edit/Delete)
+// transactionfrom.js — সম্পূর্ণ (Fixed UI & Filter)
 // ============================================
 
 let unsubscribeTransaction = null;
@@ -296,7 +296,6 @@ function renderIncomeExpenseCategoryChart(transactions, filter) {
 
   const categoryTotals = {};
   (transactions || []).forEach((t) => {
-    // ট্রান্সফার বাদ
     if (t.type === "transfer" || t.category === "ওয়ালেট ট্রান্সফার") return;
 
     const cat = t.category || "অন্যান্য";
@@ -462,6 +461,7 @@ function renderTransactionTable() {
     const type = t.type || "";
     const row = document.createElement("tr");
 
+    // ট্রান্সফারের জন্য আলাদা ব্যাকগ্রাউন্ড ও বর্ডার
     if (type === "transfer") {
       row.style.background = "rgba(59, 130, 246, 0.15)";
       row.style.borderLeft = "4px solid #3b82f6";
@@ -475,9 +475,13 @@ function renderTransactionTable() {
     let walletName = '—';
     let displayCategory = t.category || "";
 
+    // ✅ ট্রান্সফারের টেক্সট ডিজাইন
     if (t.category === "ওয়ালেট ট্রান্সফার") {
-      displayCategory = `ট্রান্সফার: ${t.fromWalletName} ➡️ ${t.toWalletName}`;
-      walletName = '—';
+      // ক্যাটেগরিতে শুধু একটি সুন্দর ট্যাগ
+      displayCategory = `<span style="background:rgba(59,130,246,0.15); color:#60a5fa; padding:2px 8px; border-radius:4px; font-size:12px; border:1px solid rgba(59,130,246,0.3);"><i class="fas fa-exchange-alt"></i> Transfer</span>`;
+      
+      // ওয়ালেটে Cash ➡️ City Bank
+      walletName = `<span style="color:#60a5fa; font-weight:bold;">${t.fromWalletName || '—'}</span> <i class="fas fa-arrow-right" style="font-size:10px; margin:0 4px; color:#9ca3af;"></i> <span style="color:#60a5fa; font-weight:bold;">${t.toWalletName || '—'}</span>`;
     } else if (t.walletId) {
       const w = allWallets.find(x => x.id === t.walletId);
       if (w) walletName = w.name || '—';
@@ -486,7 +490,7 @@ function renderTransactionTable() {
     let typeLabel = "";
     if (type === "income") typeLabel = "আয়";
     else if (type === "expense") typeLabel = "ব্যয়";
-    else if (type === "transfer") typeLabel = "ট্রান্সফার";
+    else if (type === "transfer") typeLabel = `<span style="color:#3b82f6;">ট্রান্সফার</span>`;
 
     row.innerHTML = `
       <td>${t.date || ""}</td>
