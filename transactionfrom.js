@@ -1,5 +1,5 @@
 // ============================================
-// transactionfrom.js — সম্পূর্ণ সংশোধিত
+// transactionfrom.js — সম্পূর্ণ (Fixed Filter + Edit/Delete)
 // ============================================
 
 let unsubscribeTransaction = null;
@@ -11,8 +11,7 @@ let unsubscribeWallets = null;
 let walletChartInstance = null;
 let incomeExpenseChart = null;
 
-// বাংলা সংখ্যা ফরম্যাট (global dashboard.js-এ আছে, duplicate করবো না)
-// ফাইল-লোকাল helper:
+// বাংলা সংখ্যা ফরম্যাট
 function toBanglaNumberLocal(number) {
   if (typeof number !== "number") number = parseFloat(number);
   if (!Number.isFinite(number)) number = 0;
@@ -90,18 +89,24 @@ function loadTransactions() {
         const db = firebase.firestore();
         const batch = db.batch();
 
-        if (t.category === "ওয়ালেট ট্রান্সফার") {
-          const fromRef = db.collection("users").doc(currentUser.uid).collection("wallets").doc(t.fromWalletId);
-          const toRef = db.collection("users").doc(currentUser.uid).collection("wallets").doc(t.toWalletId);
-
-          batch.update(fromRef, { balance: firebase.firestore.FieldValue.increment(Number(t.amount)) });
-          batch.update(toRef, { balance: firebase.firestore.FieldValue.increment(-Number(t.amount)) });
-
-        } else if (t.walletId) {
+        // ✅ ট্রান্সফার ডিলিট
+        if (t.category === "ওয়ালেট ট্রান্সফার" || t.type === "transfer") {
+          if (t.fromWalletId && t.toWalletId) {
+            const fromRef = db.collection("users").doc(currentUser.uid).collection("wallets").doc(t.fromWalletId);
+            const toRef = db.collection("users").doc(currentUser.uid).collection("wallets").doc(t.toWalletId);
+            batch.update(fromRef, { balance: firebase.firestore.FieldValue.increment(Number(t.amount)) });
+            batch.update(toRef, { balance: firebase.firestore.FieldValue.increment(-Number(t.amount)) });
+          }
+        } 
+        // ✅ সাধারণ লেনদেন ও লোন ডিলিট
+        else if (t.walletId) {
           const oldAmount = Number(t.amount) || 0;
           const walletRef = db.collection("users").doc(currentUser.uid)
             .collection("wallets").doc(t.walletId);
+          
+          // income বা লোন গ্রহণ ডিলিট করলে ব্যালেন্স কমবে, expense বা লোন পরিশোধ ডিলিট করলে বাড়বে
           const delta = t.type === 'income' ? -oldAmount : oldAmount;
+          
           batch.update(walletRef, {
             balance: firebase.firestore.FieldValue.increment(delta)
           });
@@ -203,7 +208,6 @@ function renderWalletSummary() {
     `;
   });
 
-  // 🔧 Zero-balance wallets-কে gray দেখান
   zeroWallets.forEach(w => {
     legendHtml += `
       <div class="wallet-legend-item" style="opacity:0.5;">
@@ -250,7 +254,6 @@ function renderWalletSummary() {
     walletChartInstance = null;
   }
 
-  // Data নেই হলে placeholder
   const hasData = chartData.length > 0;
   const safeLabels = hasData ? chartLabels : ['কোনো ব্যালেন্স নেই'];
   const safeData = hasData ? chartData : [1];
@@ -293,7 +296,8 @@ function renderIncomeExpenseCategoryChart(transactions, filter) {
 
   const categoryTotals = {};
   (transactions || []).forEach((t) => {
-    if (t.type === "transfer") return;
+    // ট্রান্সফার বাদ
+    if (t.type === "transfer" || t.category === "ওয়ালেট ট্রান্সফার") return;
 
     const cat = t.category || "অন্যান্য";
     const type = t.type || "expense";
@@ -423,11 +427,20 @@ function fetchTransactionsRealtime() {
     .collection("users")
     .doc(currentUser.uid)
     .collection("transactions")
-    .orderBy("timestamp", "desc")
     .onSnapshot((snapshot) => {
       allTransactions = [];
       snapshot.forEach((doc) => {
         allTransactions.push({ id: doc.id, ...doc.data() });
+      });
+
+      allTransactions.sort((a, b) => {
+        const dateA = a.date || '';
+        const dateB = b.date || '';
+        const timeA = a.createdAt || (a.timestamp ? a.timestamp.toMillis() : '') || '';
+        const timeB = b.createdAt || (b.timestamp ? b.timestamp.toMillis() : '') || '';
+        
+        if (dateA === dateB) return String(timeB).localeCompare(String(timeA));
+        return String(dateB).localeCompare(String(dateA));
       });
 
       renderTransactionTable();
@@ -441,10 +454,10 @@ function renderTransactionTable() {
   if (!tbody) return;
   tbody.innerHTML = "";
 
-  const filtered = allTransactions.filter(
-    t => (currentFilter === "all" || (t.type || "") === currentFilter)
-  );
-
+  let filtered = allTransactions;
+  if (currentFilter === "income") filtered = allTransactions.filter(t => t.type === "income");
+  else if (currentFilter === "expense") filtered = allTransactions.filter(t => t.type === "expense");
+  
   filtered.forEach((t) => {
     const type = t.type || "";
     const row = document.createElement("tr");
@@ -492,14 +505,13 @@ function renderTransactionTable() {
   });
 }
 
-// Mini Overview Bar
 function renderSummary(transactions) {
   const summaryDiv = document.getElementById("summary");
   if (!summaryDiv) return;
 
-  const filtered = (transactions || []).filter(
-    t => (currentFilter === "all" || (t.type || "") === currentFilter)
-  );
+  let filtered = transactions || [];
+  if (currentFilter === "income") filtered = filtered.filter(t => t.type === "income");
+  else if (currentFilter === "expense") filtered = filtered.filter(t => t.type === "expense");
 
   const totalIncome = filtered.filter((t) => t.type === "income").reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
   const totalExpense = filtered.filter((t) => t.type === "expense").reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
@@ -545,7 +557,7 @@ function renderSummary(transactions) {
 }
 
 // ============================================
-// 🔧 Edit Overlay — Balance Validation সহ
+// 🔧 Edit Overlay
 // ============================================
 async function showFixedOverlay(id) {
   if (!currentUser) return;
@@ -654,7 +666,6 @@ async function showFixedOverlay(id) {
       return alert("ওয়ালেট নির্বাচন করুন!");
     }
 
-    // 🔧 Balance validation
     const oldAmount = Number(data.amount) || 0;
     const oldType = data.type || 'expense';
     const oldWalletId = data.walletId;
@@ -662,7 +673,6 @@ async function showFixedOverlay(id) {
     const newWallet = allWallets.find(w => w.id === newWalletId);
     const currentBalance = Number(newWallet?.balance) || 0;
 
-    // পুরনো wallet থেকে refund হিসাব
     let refund = 0;
     if (oldWalletId === newWalletId) {
       refund = oldType === 'income' ? -oldAmount : oldAmount;
@@ -692,7 +702,7 @@ async function showFixedOverlay(id) {
       category: categorySelect.value,
       amount: newAmount,
       walletId: newWalletId,
-      timestamp: firebase.firestore.FieldValue.serverTimestamp()
+      createdAt: new Date().toISOString()
     });
 
     try {
