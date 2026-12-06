@@ -1,5 +1,5 @@
 // ============================================
-// main.js — সম্পূর্ণ (Button Based Settings)
+// main.js — সম্পূর্ণ (Smart Daily Average Alert)
 // ============================================
 
 // Global Variables
@@ -34,6 +34,12 @@ firebase.auth().onAuthStateChanged(user => {
 
   showUserName(user);
   loadSavingsSettings(user.uid);
+  
+  // 🆕 দৈনিক অপ্রয়োজনীয় খরচের গড় সতর্কবার্তা চেক
+  checkMonthlyExpenseAlert(user.uid);
+  setInterval(() => {
+    checkMonthlyExpenseAlert(user.uid);
+  }, 60000); // প্রতি ১ মিনিটে চেক করবে
 });
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -119,7 +125,6 @@ function loadSettingsPage() {
         <i class="fas fa-cog"></i> সেটিংস ম্যানেজমেন্ট
       </div>
 
-      <!-- মেইন বাটন ট্যাব -->
       <div class="manage-tabs">
         <button class="manage-tab-btn active" id="tab-btn-category" onclick="showSettingsTab('category')">
           <i class="fas fa-folder-open"></i> ক্যাটাগরি
@@ -129,7 +134,6 @@ function loadSettingsPage() {
         </button>
       </div>
 
-      <!-- ক্যাটাগরি এরিয়া -->
       <div id="manage-category-area" style="display: block;">
         <div class="manage-tabs" style="margin-top: 10px;">
           <button class="manage-tab-btn active" id="btn-cat-income" onclick="setCategoryType('income')">আয়</button>
@@ -141,12 +145,9 @@ function loadSettingsPage() {
           <button id="addCategoryBtn" onclick="addNewCategory()" style="background: var(--success-dark);"><i class="fas fa-plus"></i> যোগ করুন</button>
         </div>
 
-        <div id="categoryListContainer" class="settings-list">
-          <!-- লিস্ট -->
-        </div>
+        <div id="categoryListContainer" class="settings-list"></div>
       </div>
 
-      <!-- ওয়ালেট এরিয়া -->
       <div id="manage-wallet-area" style="display: none;">
         <input type="text" id="newWalletInput" class="form-input" placeholder="নতুন ওয়ালেটের নাম (যেমন: Bkash)..." />
         <input type="text" id="newWalletAccountInput" class="form-input" placeholder="অ্যাকাউন্ট নম্বর (যেমন: 01712345678)..." />
@@ -154,22 +155,18 @@ function loadSettingsPage() {
           <button id="addWalletBtn" onclick="addNewWallet()" style="background: var(--success-dark);"><i class="fas fa-plus"></i> ওয়ালেট যোগ করুন</button>
         </div>
 
-        <div id="walletListContainer" class="settings-list">
-          <!-- লিস্ট -->
-        </div>
+        <div id="walletListContainer" class="settings-list"></div>
       </div>
 
       <p id="statusMsg"></p>
     </div>
   `;
 
-  // ডিফল্ট ভাবে প্রথম ট্যাব ওপেন
   showSettingsTab('category');
   loadCategoriesToSelect();
   loadWalletsToSelect();
 }
 
-// 🆕 ট্যাব ক্লিক করলে প্যানেল পরিবর্তন হবে
 window.showSettingsTab = function(type) {
   const catBtn = document.getElementById('tab-btn-category');
   const walBtn = document.getElementById('tab-btn-wallet');
@@ -587,6 +584,97 @@ async function checkTodaySavingFromTransactions(uid) {
     }
   } catch (error) {
     console.error("সঞ্চয় চেক সমস্যা:", error);
+  }
+}
+
+// ============================================
+// 🆕 SMART DAILY EXPENSE ALERT (গত ৭ দিনের অপ্রয়োজনীয় খরচের গড় তুলনা)
+// ============================================
+async function checkMonthlyExpenseAlert(uid) {
+  if (!uid) return;
+  
+  const now = new Date();
+  
+  // আজকের তারিখ (YYYY-MM-DD)
+  const todayString = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`;
+
+  // গত ৭ দিনের শুরুর তারিখ বের করা (আজ থেকে ৭ দিন আগে)
+  const past7Days = new Date();
+  past7Days.setDate(now.getDate() - 7);
+  const past7DaysString = `${past7Days.getFullYear()}-${(past7Days.getMonth() + 1).toString().padStart(2, '0')}-${past7Days.getDate().toString().padStart(2, '0')}`;
+
+  // 🚫 অপ্রয়োজনীয় বা ফালতু খরচের তালিকা (এখানে আপনার ক্যাটাগরি অনুযায়ী নাম দিতে পারেন)
+  const UNNECESSARY_CATEGORIES = [
+    'খাওয়া', 'বাইরে খাওয়া', 'রেস্টুরেন্ট', 'ফাস্ট ফুড', 'স্ন্যাকস', 'চা', 'কফি', 
+    'শখ', 'বিনোদন', 'সিনেমা', 'গেম', 'শপিং', 'কেনাকাটা', 'পোশাক', 
+    'ঘুরাঘুরি', 'ট্যুর', 'অন্যান্য', 'ফালতু খরচ', 'গিফট'
+  ];
+
+  try {
+    const transactionsRef = firebase.firestore().collection("users").doc(uid).collection("transactions");
+
+    // গত ৭ দিন থেকে আজ পর্যন্ত সব খরচ নিয়ে আসা
+    const snapshot = await transactionsRef
+      .where("type", "==", "expense")
+      .where("date", ">=", past7DaysString)
+      .where("date", "<=", todayString)
+      .get();
+
+    let todayUnnecessaryExpense = 0;
+    let past7DaysUnnecessaryTotal = 0;
+    let uniqueDates = new Set();
+
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      const amount = Number(data.amount) || 0;
+      const category = data.category || '';
+      const date = data.date;
+
+      // চেক করা হচ্ছে খরচটি অপ্রয়োজনীয় কিনা
+      const isUnnecessary = UNNECESSARY_CATEGORIES.some(unc => 
+        category.toLowerCase().includes(unc.toLowerCase())
+      );
+
+      if (isUnnecessary) {
+        if (date === todayString) {
+          todayUnnecessaryExpense += amount;
+        } else {
+          past7DaysUnnecessaryTotal += amount;
+          uniqueDates.add(date);
+        }
+      }
+    });
+
+    // গত ৭ দিনের দিন সংখ্যা (যদি কোনো দিন খরচ না থাকে, তবে সেটা ৭ ধরা হবে)
+    let pastDaysCount = uniqueDates.size > 0 ? uniqueDates.size : 1; 
+    const averageDailyUnnecessary = past7DaysUnnecessaryTotal / pastDaysCount;
+
+    const warningDiv = document.getElementById('expense-warning-status');
+    if (!warningDiv) return;
+
+    // যদি আজকের অপ্রয়োজনীয় খরচ গত ৭ দিনের গড়ের চেয়ে বেশি হয়
+    if (todayUnnecessaryExpense > averageDailyUnnecessary && todayUnnecessaryExpense > 0) {
+      const diff = todayUnnecessaryExpense - averageDailyUnnecessary;
+      warningDiv.style.display = 'block';
+      warningDiv.style.background = 'rgba(239, 68, 68, 0.2)'; // লাল রঙ
+      
+      warningDiv.innerHTML = `
+        <div class="scroll-text" style="text-align: left;">
+          🚨 <strong>সাবধান!</strong><br>
+          আজকের অপ্রয়োজনীয় খরচ গত ৭ দিনের গড়ের চেয়ে <strong style="color: #ef4444;">${convertToBanglaNumber(Math.round(diff))} টাকা</strong> বেশি।<br>
+          <span style="font-size: 0.8rem; opacity: 0.8;">অপ্রয়োজনীয় খরচ কমান!</span>
+        </div>
+      `;
+    } else {
+      // যদি খরচ কম বা সমান হয়, অ্যালার্ট লুকিয়ে থাকবে
+      warningDiv.style.display = 'none';
+    }
+
+  } catch (error) {
+    console.error("দৈনিক খরচের সতর্কবার্তা চেক করতে সমস্যা:", error);
+    if (error?.code === 'failed-precondition') {
+      console.warn('⚠️ Firestore Composite Index দরকার হতে পারে।');
+    }
   }
 }
 
