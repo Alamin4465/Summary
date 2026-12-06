@@ -7,7 +7,7 @@ let unsubFormsAuth = null;
 // 🔧 ভেতরের সব listener বাইরে রাখা হলো (leak fix)
 let unsubCategories = null;
 let unsubWallets = null;
-let unsubRecent = null
+let unsubRecent = null;
 let unsubLoans = null;
 let unsubTransfers = null;
 
