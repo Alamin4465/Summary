@@ -91,7 +91,7 @@
       </label>
     </div>
 
-    <!-- সেভিংস নোটিফিকেশন (সবসময় ফিক্সড থাকবে) -->
+    <!-- সেভিংস নোটিফিকেশন (সবসময় ফিক্সড থাকবে) -->
     <div id="today-saving-status"><span>লোড হচ্ছে...</span></div>
 
     <!-- 🆕 খরচের অ্যালার্ট (ডিফল্টভাবে লুকানো থাকবে) -->
@@ -122,7 +122,7 @@
       <i class="fas fa-home"></i>
       <span>হোম</span>
     </button>
-    
+
     <button class="nav-item" id="bnav-transaction">
       <i class="fas fa-credit-card"></i>
       <span>ট্রানজেকশন</span>
@@ -137,7 +137,7 @@
       <i class="fas fa-search"></i>
       <span>ফিল্টার</span>
     </button>
-    
+
     <button class="nav-item" id="bnav-settings">
       <i class="fas fa-cog"></i>
       <span>সেটিংস</span>
@@ -145,6 +145,7 @@
   </nav>
 
   <!-- JS files -->
+  <script src="utils.js"></script>          <!-- 🆕 সবার আগে -->
   <script src="main.js"></script>
   <script src="monthday.js"></script>
   <script src="transactionfrom.js"></script>
@@ -194,7 +195,7 @@
           if (mobileTitle && sectionTitles[btn.id]) {
             mobileTitle.textContent = sectionTitles[btn.id];
           }
-          if (window.innerWidth <= 768) closeMenu(); 
+          if (window.innerWidth <= 768) closeMenu();
         });
       });
 
@@ -260,39 +261,45 @@
         if (activeBtn) activeBtn.classList.add('active');
       }
 
+      // 🆕 Safe helper — nav button click with existence check
+      function triggerNav(id) {
+        const btn = document.getElementById(id);
+        if (btn) btn.click();
+      }
+
       if (bnavDashboard) bnavDashboard.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
-        closeMenu(); 
+        closeMenu();
         setActiveBottomNav(bnavDashboard);
-        document.getElementById('nav-dashboard').click();
+        triggerNav('nav-dashboard');
       });
-      
+
       if (bnavTransaction) bnavTransaction.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
         closeMenu();
         setActiveBottomNav(bnavTransaction);
-        document.getElementById('nav-submit').click(); 
+        triggerNav('nav-submit');
       });
-      
+
       if (bnavForms) bnavForms.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
         closeMenu();
         setActiveBottomNav(bnavForms);
-        document.getElementById('nav-forms').click(); 
+        triggerNav('nav-forms');
       });
-      
+
       if (bnavFilter) bnavFilter.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
         closeMenu();
         setActiveBottomNav(bnavFilter);
-        document.getElementById('nav-filter').click();
+        triggerNav('nav-filter');
       });
-      
+
       if (bnavSettings) bnavSettings.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
         closeMenu();
         setActiveBottomNav(bnavSettings);
-        document.getElementById('nav-settings').click();
+        triggerNav('nav-settings');
       });
     });
   </script>
