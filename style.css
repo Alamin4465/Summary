@@ -733,7 +733,7 @@ body.dark-theme .form-input option, body.dark-theme .form-column option {
 .btn-row button:hover { opacity: 0.85; transform: translateY(-1px); }
 
 /* ============================================
-   SETTINGS LIST (নতুন)
+   SETTINGS LIST
    ============================================ */
 .settings-list {
   display: flex; 
@@ -1102,9 +1102,8 @@ body.dark-theme #monthlySummary .summary-date-cell { background: rgba(255, 255, 
 }
 
 /* ============================================
-   🆕 MOBILE BOTTOM NAVIGATION BAR (Transparent & Animated)
+   🆕 MOBILE BOTTOM NAVIGATION BAR (Same Color & Animated)
    ============================================ */
-
 .bottom-nav {
   display: none;
   position: fixed;
@@ -1112,17 +1111,40 @@ body.dark-theme #monthlySummary .summary-date-cell { background: rgba(255, 255, 
   left: 15px;
   right: 15px;
   height: 70px;
-  background: rgba(18, 18, 18, 0.75);
+  background: rgba(18, 18, 18, 0.85);
   backdrop-filter: blur(15px);
   -webkit-backdrop-filter: blur(15px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px; /* কার্ডের মতো রেডিয়াস */
+  border-radius: 16px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   z-index: 2000;
   align-items: center;
   justify-content: space-around;
   padding: 0 10px;
   transition: all 0.3s ease;
+  
+  /* বেস বর্ডার */
+  border: 1px solid rgba(255, 255, 255, 0.05); 
+  border-top: 3px solid #a855f7; 
+}
+
+/* 🌟 টপ বর্ডারের গ্লো অ্যানিমেশন */
+@keyframes borderGlow {
+  0% { 
+    border-top-color: #a855f7; 
+    box-shadow: 0 -2px 10px rgba(168, 85, 247, 0.3); 
+  }
+  50% { 
+    border-top-color: #c084fc; 
+    box-shadow: 0 -4px 25px rgba(168, 85, 247, 0.9); 
+  }
+  100% { 
+    border-top-color: #a855f7; 
+    box-shadow: 0 -2px 10px rgba(168, 85, 247, 0.3); 
+  }
+}
+
+.bottom-nav {
+  animation: borderGlow 2.5s infinite alternate ease-in-out;
 }
 
 .nav-item {
@@ -1152,15 +1174,15 @@ body.dark-theme #monthlySummary .summary-date-cell { background: rgba(255, 255, 
   transition: all 0.3s ease;
 }
 
-/* 🔴 মূল ম্যাজিক: অ্যাক্টিভ বাটনটি উপরে উঠে যাবে এবং বেগুনি রঙ ধারণ করবে */
+/* 🔴 অ্যাক্টিভ বাটন: বর্ডারের সাথে হুবহু মিলে যাওয়া বেগুনি কালার */
 .nav-item.active {
-  top: -30px; /* উপরে উঠবে */
-  background: linear-gradient(135deg, #a855f7, #7e22ce); /* FAB এর মতো কালার */
+  top: -30px;
+  background: #a855f7; /* বর্ডারের সাথে হুবহু একই সলিড কালার */
   color: white !important;
-  box-shadow: 0 6px 20px rgba(126, 34, 206, 0.5);
+  box-shadow: 0 6px 20px rgba(168, 85, 247, 0.8); /* একই রঙের গ্লো */
   width: 65px;
   height: 65px;
-  border: 4px solid rgba(255, 255, 255, 0.1);
+  border: 4px solid #121212; 
 }
 
 /* অ্যাক্টিভ বাটনে লেখা দেখা যাবে */
@@ -1170,93 +1192,18 @@ body.dark-theme #monthlySummary .summary-date-cell { background: rgba(255, 255, 
   margin-top: 2px;
 }
 
-/* আইকন অ্যানিমেশন */
 .nav-item i {
   transition: all 0.3s ease;
 }
 
-/* ডামি FAB কন্টেইনার (যাতে লেআউট ভেঙে না যায়) */
-.fab-container {
-  width: 60px;
-  height: 60px;
-}
-
 /* ============================================
    📱 মোবাইলে দেখাবে
    ============================================ */
 @media (max-width: 768px) {
   .bottom-nav {
     display: flex;
-    animation: slideUp 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
   }
-}
-
-@keyframes slideUp {
-  0% { opacity: 0; transform: translateY(100px); }
-  100% { opacity: 1; transform: translateY(0); }
-}=
-   🆕 FLOATING ACTION BUTTON (FAB) - মাঝখানের বাটন
-   ============================================ */
-.fab-container {
-  position: relative;
-  width: 20%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
-}
-
-.fab-button {
-  position: absolute;
-  top: -35px;
-  width: 65px;
-  height: 65px;
-  background: linear-gradient(135deg, #a855f7, #7e22ce);
-  color: white;
-  border: 4px solid rgba(255, 255, 255, 0.1); /* ট্রান্সপারেন্ট বর্ডার */
-  border-radius: 50%;
-  font-size: 1.6rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 20px rgba(126, 34, 206, 0.5);
-  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-  z-index: 10;
-}
-
-/* প্লাস বাটনে হোভার করলে ঘুরবে এবং বড় হবে */
-.fab-button:hover {
-  transform: scale(1.1) rotate(90deg);
-  box-shadow: 0 8px 25px rgba(126, 34, 206, 0.7);
-}
-
-/* ক্লিক করলে চাপা পড়বে */
-.fab-button:active {
-  transform: scale(0.9) rotate(90deg);
-}
-
-/* ============================================
-   📱 মোবাইলে দেখাবে
-   ============================================ */
-@media (max-width: 768px) {
-  .bottom-nav {
-    display: flex;
-    animation: slideUp 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-  }
-}
-
-/* নিচ থেকে উঠে আসার অ্যানিমেশন */
-@keyframes slideUp {
-  0% {
-    opacity: 0;
-    transform: translateY(100px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
+}}
 
 /* ============================================
    SCROLLBAR STYLING & UTILITY
@@ -1272,46 +1219,3 @@ body.dark-theme #monthlySummary .summary-date-cell { background: rgba(255, 255, 
 button { font-family: inherit; }
 a { color: var(--primary); text-decoration: none; }
 img { max-width: 100%; height: auto; }
-/* ============================================
-   BOTTOM NAV — ACTIVE ITEM ANIMATION ONLY
-   Existing colors, sizes, spacing and layout remain unchanged.
-   ============================================ */
-@media (max-width: 768px) {
-  .bottom-nav .nav-item {
-    will-change: top, transform;
-  }
-
-  .bottom-nav .nav-item.active {
-    animation: bottomNavActiveIn 420ms cubic-bezier(0.22, 1.35, 0.45, 1) both;
-  }
-
-  .bottom-nav .nav-item.active i {
-    animation: bottomNavIconIn 420ms cubic-bezier(0.22, 1.35, 0.45, 1) both;
-  }
-
-  .bottom-nav .nav-item span {
-    transition: opacity 220ms ease, margin-top 220ms ease;
-  }
-}
-
-@keyframes bottomNavActiveIn {
-  0%   { transform: translateY(16px) scale(0.78); }
-  65%  { transform: translateY(-3px) scale(1.06); }
-  100% { transform: translateY(0) scale(1); }
-}
-
-@keyframes bottomNavIconIn {
-  0%   { transform: scale(0.72); }
-  65%  { transform: scale(1.14); }
-  100% { transform: scale(1); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bottom-nav .nav-item,
-  .bottom-nav .nav-item.active,
-  .bottom-nav .nav-item.active i,
-  .bottom-nav .nav-item span {
-    animation: none !important;
-    transition: none !important;
-  }
-}
