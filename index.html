@@ -7,7 +7,7 @@
   <title>আয়-ব্যয় ব্যবস্থাপনা</title>
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=17.0" />
+  <link rel="stylesheet" href="style.css?v=17.2" />
 
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#ABA0EB" id="theme-color-meta" />
@@ -91,7 +91,13 @@
       </label>
     </div>
 
+    <!-- সেভিংস নোটিফিকেশন (সবসময় ফিক্সড থাকবে) -->
     <div id="today-saving-status"><span>লোড হচ্ছে...</span></div>
+
+    <!-- 🆕 খরচের অ্যালার্ট (ডিফল্টভাবে লুকানো থাকবে) -->
+    <div id="expense-warning-status" style="display: none; padding: 10px 12px; border-radius: 10px; font-size: 0.85rem; margin-bottom: 10px; text-align: center; font-weight: 600; background: rgba(239, 68, 68, 0.2); color: #ffffff; line-height: 1.4;">
+      <div class="scroll-text" id="expense-warning-text">⚠️</div>
+    </div>
 
     <button id="mark-saving-btn" style="display:none;">আজকের সঞ্চয় সম্পন্ন করলাম</button>
 
@@ -165,7 +171,6 @@
         'nav-settings':  'সেটিংস'
       };
 
-      // সাইডবার ওপেন/ক্লোজ ফাংশন (বটম বার হাইড/শো সহ)
       function toggleMenu() {
         if (sidebar) {
           sidebar.classList.toggle('active');
@@ -175,7 +180,6 @@
         if (backdrop) backdrop.classList.toggle('active');
       }
 
-      // সাইডবার বন্ধ করার ফাংশন
       function closeMenu() {
         if (sidebar) sidebar.classList.remove('active');
         if (backdrop) backdrop.classList.remove('active');
@@ -242,7 +246,7 @@
       }
 
       // ==========================================
-      // 🆕 Mobile Bottom Nav Logic (Active Rises)
+      // 🆕 Mobile Bottom Nav Logic
       // ==========================================
       const bnavDashboard   = document.getElementById('bnav-dashboard');
       const bnavTransaction = document.getElementById('bnav-transaction');
@@ -250,7 +254,6 @@
       const bnavFilter      = document.getElementById('bnav-filter');
       const bnavSettings    = document.getElementById('bnav-settings');
 
-      // সব বাটন থেকে active ক্লাস সরিয়ে নতুন বাটনে active ক্লাস দেওয়ার ফাংশন
       function setActiveBottomNav(activeBtn) {
         const allNavItems = document.querySelectorAll('.bottom-nav .nav-item');
         allNavItems.forEach(item => item.classList.remove('active'));
