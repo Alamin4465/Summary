@@ -798,4 +798,3 @@ function showFromTab(event, tabId) {
   const target = document.getElementById(tabId);
   if (target) target.style.display = "block";
   if (event && event.currentTarget) event.currentTarget.classList.add("active");
-}
