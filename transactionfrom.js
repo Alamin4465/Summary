@@ -1,22 +1,17 @@
 // ============================================
-// transactionfrom.js — সম্পূর্ণ (Fixed UI & Filter)
+// transactionfrom.js — সম্পূর্ণ (Fixed UI & Clean)
 // ============================================
 
 let unsubscribeTransaction = null;
 let allTransactions = [];
 let currentFilter = "all";
 
-let allWallets = [];
+let allWalletsTx = []; // ✅ নাম পরিবর্তন করা হলো যাতে from.js এর সাথে কনফ্লিক্ট না হয়
 let unsubscribeWallets = null;
 let walletChartInstance = null;
 let incomeExpenseChart = null;
 
-// বাংলা সংখ্যা ফরম্যাট
-function toBanglaNumberLocal(number) {
-  if (typeof number !== "number") number = parseFloat(number);
-  if (!Number.isFinite(number)) number = 0;
-  return number.toLocaleString('bn-BD', { maximumFractionDigits: 2 });
-}
+// ✅ toBanglaNumberLocal বাদ দেওয়া হয়েছে (utils.js থেকে আসবে)
 
 // ------------------ ট্রানজেকশন লোড ------------------
 function loadTransactions() {
@@ -139,9 +134,9 @@ function loadWalletsForTransactions() {
     .doc(currentUser.uid)
     .collection("wallets")
     .onSnapshot(snapshot => {
-      allWallets = [];
+      allWalletsTx = [];
       snapshot.forEach(doc => {
-        allWallets.push({ id: doc.id, ...doc.data() });
+        allWalletsTx.push({ id: doc.id, ...doc.data() });
       });
 
       renderWalletSummary();
@@ -157,7 +152,7 @@ function renderWalletSummary() {
   const div = document.getElementById('walletSummary');
   if (!div) return;
 
-  if (allWallets.length === 0) {
+  if (allWalletsTx.length === 0) {
     div.innerHTML = `
       <p style="text-align:center; padding:14px; background:rgba(255,255,255,0.05); border-radius:12px; color:#fff; border:1px solid rgba(255,255,255,0.1);">
         💼 এখনো কোনো ওয়ালেট নেই। সেটিংস → ওয়ালেট ম্যানেজ থেকে যোগ করুন।
@@ -165,7 +160,7 @@ function renderWalletSummary() {
     return;
   }
 
-  const sorted = [...allWallets].sort((a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
+  const sorted = [...allWalletsTx].sort((a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
 
   let total = 0;
   const activeWallets = [];
@@ -201,8 +196,8 @@ function renderWalletSummary() {
           <span class="legend-name">${w.name || '—'}</span>
         </div>
         <div class="legend-right">
-          <span class="legend-percent">${toBanglaNumberLocal(percent)}%</span>
-          <span class="legend-amount">৳ ${toBanglaNumberLocal(bal)}</span>
+          <span class="legend-percent">${toBanglaNumber(percent)}%</span>
+          <span class="legend-amount">৳ ${toBanglaNumber(bal)}</span>
         </div>
       </div>
     `;
@@ -233,7 +228,7 @@ function renderWalletSummary() {
         <div class="wallet-chart-container">
           <canvas id="walletDoughnutChart"></canvas>
           <div class="chart-center-text">
-            <h2>৳ ${toBanglaNumberLocal(total)}</h2>
+            <h2>৳ ${toBanglaNumber(total)}</h2>
             <p>Total Balance</p>
           </div>
         </div>
@@ -318,7 +313,7 @@ function renderIncomeExpenseCategoryChart(transactions, filter) {
     data = labels.map(cat => categoryTotals[cat].income);
     colors = labels.map((_, i) => greenColors[i % greenColors.length]);
   } else if (filter === "expense") {
-    labels = Object.keys(categoryTotals).filter(c => categoryTotals[c].expense > 0);
+    labels = Object.keys(categoryTotals).filter(c => categoryTotals[cat].expense > 0);
     data = labels.map(cat => categoryTotals[cat].expense);
     colors = labels.map((_, i) => redColors[i % redColors.length]);
   } else {
@@ -384,7 +379,7 @@ function renderIncomeExpenseCategoryChart(transactions, filter) {
               const label = context.label || '';
               const value = Number(context.parsed) || 0;
               const percentage = totalSum === 0 ? 0 : ((value / totalSum) * 100).toFixed(1);
-              return `${label}: ${toBanglaNumberLocal(value)} ৳ (${formatBanglaPercent(percentage)})`;
+              return `${label}: ${toBanglaNumber(value)} ৳ (${formatBanglaPercent(percentage)})`;
             }
           }
         },
@@ -461,7 +456,6 @@ function renderTransactionTable() {
     const type = t.type || "";
     const row = document.createElement("tr");
 
-    // ট্রান্সফারের জন্য আলাদা ব্যাকগ্রাউন্ড ও বর্ডার
     if (type === "transfer") {
       row.style.background = "rgba(59, 130, 246, 0.15)";
       row.style.borderLeft = "4px solid #3b82f6";
@@ -475,15 +469,11 @@ function renderTransactionTable() {
     let walletName = '—';
     let displayCategory = t.category || "";
 
-    // ✅ ট্রান্সফারের টেক্সট ডিজাইন
     if (t.category === "ওয়ালেট ট্রান্সফার") {
-      // ক্যাটেগরিতে শুধু একটি সুন্দর ট্যাগ
       displayCategory = `<span style="background:rgba(59,130,246,0.15); color:#60a5fa; padding:2px 8px; border-radius:4px; font-size:12px; border:1px solid rgba(59,130,246,0.3);"><i class="fas fa-exchange-alt"></i> Transfer</span>`;
-      
-      // ওয়ালেটে Cash ➡️ City Bank
       walletName = `<span style="color:#60a5fa; font-weight:bold;">${t.fromWalletName || '—'}</span> <i class="fas fa-arrow-right" style="font-size:10px; margin:0 4px; color:#9ca3af;"></i> <span style="color:#60a5fa; font-weight:bold;">${t.toWalletName || '—'}</span>`;
     } else if (t.walletId) {
-      const w = allWallets.find(x => x.id === t.walletId);
+      const w = allWalletsTx.find(x => x.id === t.walletId);
       if (w) walletName = w.name || '—';
     }
 
@@ -498,7 +488,7 @@ function renderTransactionTable() {
       <td>${displayCategory}</td>
       <td>${walletName}</td>
       <td style="font-weight:bold; color:${type === 'income' ? '#059669' : (type === 'transfer' ? '#3b82f6' : '#dc2626')}">
-        ${toBanglaNumberLocal(Number(t.amount) || 0)}
+        ${toBanglaNumber(Number(t.amount) || 0)}
       </td>
       <td>
         <button class="edit_Btn" data-id="${t.id}">পরিবর্তন</button>
@@ -529,7 +519,7 @@ function renderSummary(transactions) {
         </div>
         <div class="mini-stat-data">
           <span class="mini-stat-label">মোট আয়</span>
-          <span class="mini-stat-value">${toBanglaNumberLocal(totalIncome)} ৳</span>
+          <span class="mini-stat-value">${toBanglaNumber(totalIncome)} ৳</span>
         </div>
       </div>
 
@@ -541,7 +531,7 @@ function renderSummary(transactions) {
         </div>
         <div class="mini-stat-data">
           <span class="mini-stat-label">মোট ব্যয়</span>
-          <span class="mini-stat-value">${toBanglaNumberLocal(totalExpense)} ৳</span>
+          <span class="mini-stat-value">${toBanglaNumber(totalExpense)} ৳</span>
         </div>
       </div>
 
@@ -553,7 +543,7 @@ function renderSummary(transactions) {
         </div>
         <div class="mini-stat-data">
           <span class="mini-stat-label">বর্তমান ব্যালেন্স</span>
-          <span class="mini-stat-value">${toBanglaNumberLocal(balance)} ৳</span>
+          <span class="mini-stat-value">${toBanglaNumber(balance)} ৳</span>
         </div>
       </div>
     </div>
@@ -635,10 +625,10 @@ async function showFixedOverlay(id) {
 
   function loadWalletsDropdown() {
     walletSelect.innerHTML = `<option value="">ওয়ালেট নির্বাচন করুন</option>`;
-    allWallets.forEach(w => {
+    allWalletsTx.forEach(w => {
       const opt = document.createElement("option");
       opt.value = w.id;
-      opt.textContent = `${w.name} (${toBanglaNumberLocal(Number(w.balance) || 0)} ৳)`;
+      opt.textContent = `${w.name} (${toBanglaNumber(Number(w.balance) || 0)} ৳)`;
       if (w.id === data.walletId) opt.selected = true;
       walletSelect.appendChild(opt);
     });
@@ -674,7 +664,7 @@ async function showFixedOverlay(id) {
     const oldType = data.type || 'expense';
     const oldWalletId = data.walletId;
 
-    const newWallet = allWallets.find(w => w.id === newWalletId);
+    const newWallet = allWalletsTx.find(w => w.id === newWalletId);
     const currentBalance = Number(newWallet?.balance) || 0;
 
     let refund = 0;
