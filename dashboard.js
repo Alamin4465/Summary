@@ -1,5 +1,5 @@
 // ============================================
-// dashboard.js — সম্পূর্ণ (Fixed + Optimized)
+// dashboard.js — Fixed (Timestamp Issue Resolved)
 // ============================================
 
 let unsubUserDoc = null;
@@ -263,7 +263,6 @@ function loadDashboardSummary() {
   content.innerHTML = `
     <h2 class="titel">ড্যাশবোর্ড</h2>
 
-    <!-- Summary কার্ড -->
     <div id="summary" class="summary-container">
       <div class="summary-card income">
         <div class="card-top">
@@ -299,7 +298,6 @@ function loadDashboardSummary() {
       </div>
     </div>
 
-    <!-- 🆕 ওয়ালেট স্লাইডিং কার্ড -->
     <div id="walletSliderSection" style="margin: 20px 0 25px; display: flex; flex-direction: column; align-items: center;">
       <div class="wallet-slider-wrapper" id="walletSliderWrapper">
         <div class="wallet-slider-track" id="walletSliderTrack">
@@ -314,7 +312,6 @@ function loadDashboardSummary() {
       <div class="wallet-slider-dots" id="walletSliderDots"></div>
     </div>
 
-    <!-- চার্ট সেকশন -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px;">
       <div class="chart-wrapper" style="background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <div id="fuel-gauge" style="width: 100%; height: 100%;"></div>
@@ -350,7 +347,6 @@ function loadDashboardSummary() {
   const db = firebase.firestore();
   const userRef = db.collection("users").doc(currentUser.uid);
 
-  // Username load (একবার)
   userRef.get()
     .then(doc => {
       if (doc.exists && doc.data() && doc.data().name) {
@@ -366,13 +362,13 @@ function loadDashboardSummary() {
 
   loadWalletCards(db, currentUser.uid);
 
-  // User doc + transactions — single pipeline
   unsubUserDoc = userRef.onSnapshot(userDoc => {
     const userData = userDoc.data() || {};
     const totalTransferredSavings = Number(userData.totalTransferredSavings) || 0;
 
     if (unsubTransactions) { try { unsubTransactions(); } catch (e) {} unsubTransactions = null; }
 
+    // ✅ orderBy("timestamp") বাদ দেওয়া হয়েছে
     unsubTransactions = userRef.collection("transactions").onSnapshot(snapshot => {
       let totalIncome = 0;
       let totalExpense = 0;
@@ -411,7 +407,6 @@ function loadDashboardSummary() {
         }
       });
 
-      // 🆕 Safe guard — negative savings আর negative income handle
       let currentSavings = totalSavingsRaw - totalTransferredSavings;
       if (currentSavings < 0) currentSavings = 0;
       if (totalSavingsRaw < 0) totalSavingsRaw = 0;
@@ -442,7 +437,7 @@ function loadDashboardSummary() {
 }
 
 // ============================================
-// 🆕 ওয়ালেট স্লাইডার লজিক
+// ওয়ালেট স্লাইডার লজিক
 // ============================================
 let walletSliderState = { currentIndex: 0, totalSlides: 0, autoTimer: null };
 
@@ -502,12 +497,10 @@ function rerenderWalletCards() {
 
   let cardsHtml = '';
 
-  // ১. মোট ব্যালেন্স কার্ড (শুধু ২+ ওয়ালেট থাকলে)
   if (allWalletData.length > 1) {
     cardsHtml += buildTotalCardHtml(totalBalance, userName);
   }
 
-  // ২. অন্যান্য ওয়ালেটের কার্ড
   allWalletData.forEach((w, idx) => {
     cardsHtml += buildWalletCardHtml(w, userName, idx);
   });
@@ -557,11 +550,9 @@ function detectWalletBrand(name, id, index) {
   if (n.includes('mcash') || n.includes('এমক্যাশ')) {
     return { class: 'card-mcash', brand: 'mCash', brandClass: 'default-brand', icon: 'fa-mobile-alt' };
   }
-
   if (n.includes('cash') || n.includes('ক্যাশ')) {
     return { class: 'card-cash', brand: 'Cash', brandClass: 'cash-brand', icon: 'fa-money-bill-wave' };
   }
-
   if (n.includes('islami') || n.includes('ibbl') || n.includes('ইসলামী')) {
     return { class: 'card-ibbl', brand: 'IBBL', brandClass: 'default-brand', icon: 'fa-university' };
   }
@@ -683,10 +674,6 @@ function buildTotalCardHtml(total, userName) {
   `;
 }
 
-function escapeHtml(s) {
-  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
 function goToWalletSlide(index) {
   const total = walletSliderState.totalSlides;
   if (total <= 0) return;
@@ -732,7 +719,6 @@ function setupWalletSwipe() {
     if (!dragging) return;
     dragging = false;
     track.classList.remove("dragging");
-    // 🆕 threshold adjust: small width-এ কম swipe-এ flip
     const wrapperW = wrapper.offsetWidth || 300;
     const threshold = Math.max(30, Math.min(60, wrapperW * 0.15));
     if (diffX < -threshold) goToWalletSlide(walletSliderState.currentIndex + 1);
@@ -760,8 +746,6 @@ function stopWalletAutoSlide() {
 function restartWalletAutoSlide() {
   stopWalletAutoSlide();
   if (walletSliderState.totalSlides <= 1) return;
-
-  // 🆕 Page hidden হলে auto-slide pause
   if (document.hidden) return;
 
   walletSliderState.autoTimer = setInterval(() => {
@@ -770,7 +754,6 @@ function restartWalletAutoSlide() {
     goToWalletSlide(next);
   }, 4500);
 
-  // 🆕 visibility handler — একবার register
   if (!walletAutoSlideVisibilityHandler) {
     walletAutoSlideVisibilityHandler = () => {
       if (document.hidden) stopWalletAutoSlide();
@@ -833,7 +816,6 @@ function getColor(rate) {
   else return "#2e7d32";
 }
 
-// 🆕 Chart update helper — flicker বন্ধ
 let savingTrendGaugeInstance = null;
 function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
   const container = document.querySelector("#savingTrendGauge");
@@ -843,7 +825,6 @@ function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
   const savingPercent = Math.min((currentSavings / maxTarget) * 100, 100);
   const color = getColor(savingPercent);
 
-  // 🆕 update in-place if instance exists
   if (savingTrendGaugeInstance) {
     try {
       savingTrendGaugeInstance.updateSeries([savingPercent]);
@@ -884,7 +865,6 @@ function drawFuelGauge(savingRate) {
   const container = document.querySelector("#fuel-gauge");
   if (!container || typeof ApexCharts === 'undefined') return;
 
-  // 🆕 update in-place if instance exists
   if (fuelGaugeInstance) {
     try {
       fuelGaugeInstance.updateSeries([savingRate]);
@@ -917,7 +897,6 @@ function drawSummaryChart(income, expense, balance) {
   const safeExpense = Number(expense) || 0;
   const safeBalance = Number(balance) || 0;
 
-  // 🆕 update in-place
   if (window._summaryChartInstance) {
     try {
       window._summaryChartInstance.data.datasets[0].data = [safeIncome, safeExpense, safeBalance];
@@ -953,7 +932,6 @@ function drawCategoryChart(incomeData, expenseData) {
   const total = incomeTotal + expenseTotal;
   const hasData = values.length > 0 && total > 0;
 
-  // 🆕 update in-place (labels count same হলে)
   if (window._categoryChartInstance) {
     try {
       const chart = window._categoryChartInstance;
@@ -968,7 +946,7 @@ function drawCategoryChart(incomeData, expenseData) {
         chart.update('none');
         return;
       }
-    } catch (e) { /* fall through to recreate */ }
+    } catch (e) { /* fall through */ }
     try { window._categoryChartInstance.destroy(); } catch (e2) {}
     window._categoryChartInstance = null;
   }
@@ -1034,7 +1012,6 @@ function drawLineChart(dateData) {
   const incomeData = sortedDates.map(date => (dateData[date] && dateData[date].income) || 0);
   const expenseData = sortedDates.map(date => (dateData[date] && dateData[date].expense) || 0);
 
-  // 🆕 update in-place (same date count হলে)
   if (lineChartInstance) {
     try {
       const oldLen = (lineChartInstance.data.labels || []).length;
@@ -1058,19 +1035,6 @@ function drawLineChart(dateData) {
     plugins: [infoBoxPlugin]
   });
   setupSlider(dateData, sortedDates);
-}
-
-function parseDateSafe(dateStr) {
-  if (!dateStr) return new Date(0);
-  const s = String(dateStr).trim();
-  if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s)) { const d = new Date(s); if (!isNaN(d.getTime())) return d; }
-  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-  if (m) {
-    let day = parseInt(m[1], 10); let month = parseInt(m[2], 10); let year = parseInt(m[3], 10);
-    if (year < 100) year += 2000; const d = new Date(year, month - 1, day);
-    if (!isNaN(d.getTime())) return d;
-  }
-  const d = new Date(s); return isNaN(d.getTime()) ? new Date(0) : d;
 }
 
 function setupSlider(dateData, sortedDates) {
@@ -1098,24 +1062,4 @@ function setupSlider(dateData, sortedDates) {
     lineChartInstance.update('none');
   });
   newSlider.dispatchEvent(new Event('input'));
-}
-
-// 🆕 safe toBanglaNumber — NaN/Infinity/undefined handle
-function toBanglaNumber(number) {
-  if (typeof number !== "number") number = parseFloat(number);
-  if (!Number.isFinite(number)) number = 0;
-  const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-  const isNegative = number < 0;
-  const rounded = Math.round(Math.abs(number) * 100) / 100;
-  const [intPart, decPart] = String(rounded).split('.');
-  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  let result = formattedInt.replace(/\d/g, d => banglaDigits[d]);
-  if (decPart) result += '.' + decPart.replace(/\d/g, d => banglaDigits[d]);
-  return (isNegative ? '-' : '') + result;
-}
-
-function convertToBanglaNumber(input) {
-  const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-  if (input === null || input === undefined) return '';
-  return String(input).replace(/\d/g, d => banglaDigits[d]);
 }
