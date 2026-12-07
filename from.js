@@ -1,5 +1,5 @@
 // ============================================
-// from.js — সম্পূর্ণ (Realtime Update Fixed)
+// from.js — সম্পূর্ণ (Fixed & Clean)
 // ============================================
 
 let unsubFormsAuth = null;
@@ -20,14 +20,7 @@ function cleanupFormListeners() {
   unsubFormsTransfers = null;
 }
 
-function escapeHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+// ✅ escapeHtml এবং formatBanglaNumber বাদ দেওয়া হয়েছে (utils.js থেকে আসবে)
 
 function lonefrom() {
   if (unsubFormsAuth) {
@@ -180,23 +173,6 @@ function lonefrom() {
       transferStatusMsg.textContent = msg;
       transferStatusMsg.style.color = isError ? "red" : "green";
       setTimeout(() => { if (transferStatusMsg) transferStatusMsg.textContent = ""; }, 3000);
-    }
-
-    function formatBanglaNumber(number) {
-      const engToBn = { 0: '০', 1: '১', 2: '২', 3: '৩', 4: '৪', 5: '৫', 6: '৬', 7: '৭', 8: '৮', 9: '৯' };
-      return String(number).replace(/[0-9]/g, d => engToBn[d]);
-    }
-
-    function formatDateToBangla(dateStr) {
-      if (!dateStr) return "";
-      const monthsBn = ["জানুয়ারী", "ফেব্রুয়ারী", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
-      const parts = String(dateStr).split("-");
-      if (parts.length !== 3) return dateStr;
-      const year = formatBanglaNumber(parts[0]);
-      const monthIdx = parseInt(parts[1], 10) - 1;
-      const day = formatBanglaNumber(parts[2]);
-      if (monthIdx < 0 || monthIdx > 11 || isNaN(monthIdx)) return dateStr;
-      return `${day} ${monthsBn[monthIdx]} ${year}`;
     }
 
     function loadCategories(type) {
