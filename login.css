@@ -1,28 +1,38 @@
 /* ============================================
-   LOGIN / REGISTER PAGE STYLES (Matching App Theme)
+   LOGIN & REGISTER PAGE CSS
+   (style.css-এর সাথে মিলিয়ে remake)
    ============================================ */
 
+/* ============================================
+   ROOT VARIABLES (style.css-এর সাথে match)
+   ============================================ */
 :root {
-  --glass-bg: rgba(255, 255, 255, 0.15);
-  --glass-border: rgba(255, 255, 255, 0.25);
+  --glass-bg: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.15);
   --text-primary: #ffffff;
   --text-secondary: #f3f4f6;
-  --primary: #3b82f6;
   --success-dark: #059669;
   --danger-dark: #dc2626;
-  --bg-gradient: #ABA0EB;
-  --bg-gradient: linear-gradient(180deg, rgba(171, 160, 235, 1) 0%, rgba(0, 0, 0, 1) 100%);
+  --primary: #3b82f6;
+  --sidebar-width: 260px;
+  --bg-gradient:linear-gradient(160deg, #3D1A4B 0%, #6B3267 55%, #A6657A 100%);
+  --input-max-width: 420px;
+  --btn-height: 46px;
 }
 
 body.dark-theme {
-  --glass-bg: rgba(0, 0, 0, 0.3);
+  --glass-bg:rgba(255, 255, 255, 0.08);
   --glass-border: rgba(255, 255, 255, 0.15);
   --text-primary: #ffffff;
   --text-secondary: #e5e7eb;
+  --success-dark: #34d399;
+  --danger-dark: #f87171;
   --primary: #60a5fa;
   --bg-gradient: linear-gradient(180deg, rgba(30, 27, 75, 1) 0%, rgba(0, 0, 0, 1) 100%);
 }
-
+/* ============================================
+   BASE STYLES
+   ============================================ */
 * {
   box-sizing: border-box;
   margin: 0;
@@ -35,104 +45,132 @@ html, body {
   color: var(--text-primary);
   background: var(--bg-gradient);
   background-attachment: fixed;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow-x: hidden;
   transition: background 0.3s ease, color 0.3s ease;
 }
 
-/* Main Container */
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-x: hidden;
+}
+
+/* ============================================
+   MAIN CONTAINER (Glass style)
+   ============================================ */
 .container {
   width: 100%;
-  max-width: 420px;
+  max-width: var(--input-max-width);
   background: var(--glass-bg);
   backdrop-filter: blur(15px);
   -webkit-backdrop-filter: blur(15px);
   border: 1px solid var(--glass-border);
   border-radius: 20px;
-  padding: 30px 25px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-  margin: 20px;
-  animation: fadeInUp 0.5s ease;
+  padding: 30px 24px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+  animation: fadeInUp 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(30px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
-/* Toggle Buttons (Login / Register) */
+/* ============================================
+   TOGGLE BUTTONS (লগইন / রেজিস্টার)
+   ============================================ */
 .toggle-buttons {
   display: flex;
-  gap: 10px;
-  margin-bottom: 25px;
-  background: rgba(0, 0, 0, 0.2);
-  padding: 5px;
+  gap: 8px;
+  margin-bottom: 24px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 6px;
   border-radius: 12px;
+  border: 1px solid var(--glass-border);
 }
 
 .toggle-buttons button {
   flex: 1;
-  padding: 12px;
+  padding: 10px;
   background: transparent;
   border: none;
   border-radius: 8px;
-  color: var(--text-secondary);
-  font-size: 1rem;
-  font-weight: bold;
-  cursor: pointer;
-  font-family: inherit;
-  transition: all 0.3s ease;
-}
-
-.toggle-buttons button:hover {
   color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  height: var(--btn-height);
 }
 
 .toggle-buttons button.active {
   background: var(--primary);
   color: white;
-  box-shadow: 0 4px 10px rgba(59, 130, 246, 0.4);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
 }
 
-/* Form Styles */
+.toggle-buttons button:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+/* ============================================
+   FORMS
+   ============================================ */
 .form {
   display: none;
   flex-direction: column;
-  gap: 15px;
+  gap: 14px;
+  animation: slideUp 0.35s ease;
 }
 
 .form.active {
   display: flex;
-  animation: fadeIn 0.3s ease;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .form h2 {
   text-align: center;
-  margin-bottom: 10px;
   font-size: 1.5rem;
+  margin-bottom: 8px;
   color: var(--text-primary);
+  font-weight: bold;
 }
 
-/* Inputs & Selects */
+/* ============================================
+   INPUTS & SELECTS (style.css-এর সাথে match)
+   ============================================ */
 .form input,
 .form select {
   width: 100%;
-  padding: 12px 15px;
+  height: var(--btn-height);
+  padding: 10px 14px;
   border-radius: 10px;
   border: 1px solid var(--glass-border);
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-primary);
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-family: inherit;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s, background 0.2s;
   outline: none;
+  box-sizing: border-box;
 }
 
 .form input::placeholder {
@@ -144,19 +182,42 @@ html, body {
 .form select:focus {
   border-color: var(--primary);
   background: rgba(255, 255, 255, 0.2);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
 }
 
+/* ড্রপডাউন অপশন (style.css-এর সাথে match) */
 .form select option {
-  background: #1f2937;
-  color: #ffffff;
+  background: white;
+  color: #1f2937;
 }
 
-/* Submit Button */
+body.dark-theme .form select option {
+  background: #1f2937;
+  color: #f3f4f6;
+}
+
+/* ডেট ইনপুট আইকন রঙ ফিক্স */
+body.dark-theme .form input[type="date"] {
+  color-scheme: dark;
+}
+
+.form input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.8;
+  cursor: pointer;
+}
+
+body.dark-theme .form input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.8);
+}
+
+/* ============================================
+   SUBMIT BUTTONS (style.css-এর সাথে match)
+   ============================================ */
 .form button[type="submit"],
 #resetSection button {
   width: 100%;
-  padding: 12px;
+  height: var(--btn-height);
+  padding: 10px 20px;
   background: var(--primary);
   color: white;
   border: none;
@@ -164,16 +225,16 @@ html, body {
   font-size: 1rem;
   font-weight: bold;
   cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
   font-family: inherit;
-  transition: all 0.2s ease;
-  margin-top: 5px;
+  margin-top: 8px;
+  box-sizing: border-box;
 }
 
 .form button[type="submit"]:hover,
 #resetSection button:hover {
   background: #2563eb;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 15px rgba(59, 130, 246, 0.4);
+  transform: translateY(-1px);
 }
 
 .form button[type="submit"]:active,
@@ -181,71 +242,76 @@ html, body {
   transform: translateY(0);
 }
 
-/* Messages */
+/* ============================================
+   LINKS & MESSAGES
+   ============================================ */
 .form p {
   text-align: center;
   font-size: 0.9rem;
-  min-height: 20px;
-  margin-top: 5px;
+  margin-top: 6px;
+  color: var(--text-secondary);
 }
 
-#loginMessage, #registerMessage, #resetMessage {
-  font-weight: bold;
-}
-
-/* Links */
 .form a {
   color: var(--primary);
   text-decoration: none;
-  font-size: 0.9rem;
+  font-weight: 600;
   transition: color 0.2s;
 }
 
 .form a:hover {
-  color: #2563eb;
   text-decoration: underline;
 }
 
-/* Reset Section specific */
-#resetSection {
-  display: none;
-  flex-direction: column;
-  gap: 15px;
-  animation: fadeIn 0.3s ease;
-}
-
-#resetSection.active {
-  display: flex;
-}
-
-#resetSection h2 {
+/* সাকসেস বা এরর মেসেজ */
+#registerMessage,
+#resetMessage,
+#loginMessage {
   text-align: center;
-  margin-bottom: 10px;
-  font-size: 1.5rem;
+  font-weight: bold;
+  font-size: 0.9rem;
+  min-height: 20px;
+  margin-top: 5px;
+  transition: all 0.3s ease;
 }
 
-/* Mobile Responsive */
+/* ============================================
+   RESPONSIVE (মোবাইল ফিক্স)
+   ============================================ */
 @media (max-width: 480px) {
   .container {
-    padding: 20px;
-    margin: 15px;
+    padding: 24px 18px;
+    border-radius: 16px;
   }
+
   .form h2 {
     font-size: 1.3rem;
   }
+
+  .toggle-buttons button {
+    font-size: 0.88rem;
+    padding: 8px;
+  }
+
   .form input,
   .form select,
-  .form button {
-    padding: 10px 12px;
-    font-size: 0.95rem;
+  .form button[type="submit"],
+  #resetSection button {
+    height: 44px;
+    font-size: 0.92rem;
   }
 }
 
-/* Custom Scrollbar (optional) */
-::-webkit-scrollbar {
-  width: 6px;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.3);
-  border-radius: 3px;
+@media (max-width: 360px) {
+  .container {
+    padding: 20px 14px;
+  }
+
+  .form h2 {
+    font-size: 1.2rem;
+  }
+
+  .toggle-buttons button {
+    font-size: 0.82rem;
+  }
 }
