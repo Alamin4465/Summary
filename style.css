@@ -625,18 +625,40 @@ body.dark-theme #content > div > div[style*="height: 380px"] {
   width: 100%; max-width: var(--input-max-width); margin: 0 auto;
 }
 
-.form-input, .form-column input, .form-column select, .form-column textarea,
-.transaction-container input, .transaction-container select,
-#transactionForm input, #transactionForm select,
-#loanForm input, #loanForm select, #transferForm input, #transferForm select,
-#loanNameContainer input, #loanNameContainer select,
-.settings-section input, .settings-section select, .filter-group input,
-.profile-box input, .profile-box select, .edit-overlay-fixed input, .edit-overlay-fixed select {
-  width: 100%; max-width: var(--input-max-width); height: var(--btn-height);
-  padding: 10px 14px; border-radius: 10px; border: 1px solid var(--glass-border);
-  background: rgba(255, 255, 255, 0.1); color: var(--text-primary);
-  font-size: 0.95rem; font-family: inherit; transition: border-color 0.2s, background 0.2s;
-  display: block; box-sizing: border-box;
+..form-input,
+.form-column input,
+.form-column select,
+.form-column textarea,
+.transaction-container input,
+.transaction-container select,
+#transactionForm input,
+#transactionForm select,
+#loanForm input,
+#loanForm select,
+#transferForm input,
+#transferForm select,
+#loanNameContainer input,
+#loanNameContainer select,
+.settings-section input,
+.settings-section select, 
+.filter-group input,
+.profile-box input, 
+.profile-box select, 
+.edit-overlay-fixed input,
+.edit-overlay-fixed select {
+    width: 100% !important; /* এখানে ! যোগ করা হয়েছে */
+    max-width: var(--input-max-width);
+    height: var(--btn-height);
+    padding: 10px 14px;
+    border-radius: 10px; 
+    border: 1px solid var(--glass-border);
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    font-family: inherit; 
+    transition: border-color 0.2s, background 0.2s;
+    display: block;
+    box-sizing: border-box;
 }
 
 .form-input:focus, .form-column input:focus, .form-column select:focus,
