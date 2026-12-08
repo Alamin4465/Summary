@@ -1,5 +1,5 @@
 // ============================================
-// from.js — সম্পূর্ণ (Fixed & Clean)
+// from.js — সম্পূর্ণ (Realtime Update Fixed + Recent 15 Fixed)
 // ============================================
 
 let unsubFormsAuth = null;
@@ -20,7 +20,52 @@ function cleanupFormListeners() {
   unsubFormsTransfers = null;
 }
 
-// ✅ escapeHtml এবং formatBanglaNumber বাদ দেওয়া হয়েছে (utils.js থেকে আসবে)
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// 🔧 নিজস্ব alert ডায়ালগ — browser-এর customAlert() ব্লক হলে চুপচাপ ব্যর্থ হয়, এটা সব পরিবেশে কাজ করে
+// (transactionfrom.js-এও একই নামে আছে; আগে লোড হলে সেটাই ব্যবহার হবে)
+if (typeof window.customAlert !== "function") {
+  window.customAlert = function (message) {
+    return new Promise((resolve) => {
+      const old = document.querySelector(".app-dialog-backdrop");
+      if (old) old.remove();
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "app-dialog-backdrop";
+      backdrop.style.cssText =
+        "position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;" +
+        "justify-content:center;z-index:100000;padding:16px;";
+
+      const box = document.createElement("div");
+      box.style.cssText =
+        "max-width:360px;width:100%;background:#1f2937;color:#fff;border:1px solid rgba(255,255,255,0.15);" +
+        "border-radius:14px;padding:20px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.5);";
+
+      const msg = document.createElement("p");
+      msg.textContent = message;
+      msg.style.cssText = "margin:0 0 16px;line-height:1.5;white-space:pre-line;";
+
+      const btn = document.createElement("button");
+      btn.textContent = "ঠিক আছে";
+      btn.style.cssText =
+        "width:100%;padding:10px 14px;border:none;border-radius:10px;color:#fff;font-weight:600;" +
+        "cursor:pointer;background:#2563eb;";
+      btn.addEventListener("click", () => { backdrop.remove(); resolve(true); });
+
+      box.appendChild(msg);
+      box.appendChild(btn);
+      backdrop.appendChild(box);
+      document.body.appendChild(backdrop);
+    });
+  };
+}
 
 function lonefrom() {
   if (unsubFormsAuth) {
@@ -97,10 +142,6 @@ function lonefrom() {
         </div>
 
         <div id="loanSummary" class="loan-summary"></div>
-
-        <div style="max-width: 350px; margin: 20px auto; height: 250px;">
-          <canvas id="loanChart"></canvas>
-        </div>
       </div>
 
       <div id="transferTab" class="tab-content" style="display: none;">
@@ -173,6 +214,40 @@ function lonefrom() {
       transferStatusMsg.textContent = msg;
       transferStatusMsg.style.color = isError ? "red" : "green";
       setTimeout(() => { if (transferStatusMsg) transferStatusMsg.textContent = ""; }, 3000);
+    }
+
+    function formatBanglaNumber(number) {
+      const engToBn = { 0: '০', 1: '১', 2: '২', 3: '৩', 4: '৪', 5: '৫', 6: '৬', 7: '৭', 8: '৮', 9: '৯' };
+      return String(number).replace(/[0-9]/g, d => engToBn[d]);
+    }
+
+    function formatDateToBangla(dateStr) {
+      if (!dateStr) return "";
+      const monthsBn = ["জানুয়ারী", "ফেব্রুয়ারী", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
+      const parts = String(dateStr).split("-");
+      if (parts.length !== 3) return dateStr;
+      const year = formatBanglaNumber(parts[0]);
+      const monthIdx = parseInt(parts[1], 10) - 1;
+      const day = formatBanglaNumber(parts[2]);
+      if (monthIdx < 0 || monthIdx > 11 || isNaN(monthIdx)) return dateStr;
+      return `${day} ${monthsBn[monthIdx]} ${year}`;
+    }
+
+    // তৈরির সময় (মিলিসেকেন্ড): নতুন ডাটায় createdAt (ISO string), পুরনো ডাটায় timestamp (Firestore Timestamp)
+    function timeValue(d) {
+      if (d.createdAt) {
+        const t = Date.parse(d.createdAt);
+        if (!isNaN(t)) return t;
+      }
+      if (d.timestamp && typeof d.timestamp.toMillis === "function") return d.timestamp.toMillis();
+      return 0;
+    }
+
+    // তারিখ (নতুন আগে), একই তারিখে হলে তৈরির সময় (নতুন আগে)
+    function compareNewestFirst(a, b) {
+      const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
+      if (dateCmp !== 0) return dateCmp;
+      return timeValue(b) - timeValue(a);
     }
 
     function loadCategories(type) {
@@ -276,23 +351,23 @@ function lonefrom() {
         const walletId = walletSelect.value;
 
         if (!date || !type || !category || !Number.isFinite(amount) || amount <= 0) {
-          return alert("সব ফিল্ড পূরণ করুন এবং সঠিক পরিমাণ দিন।");
+          return customAlert("সব ফিল্ড পূরণ করুন এবং সঠিক পরিমাণ দিন।");
         }
         if (!walletId) {
-          return alert("ওয়ালেট নির্বাচন করুন!");
+          return customAlert("ওয়ালেট নির্বাচন করুন!");
         }
 
         const wallet = allWallets.find(w => w.id === walletId);
         if (type === 'expense' && wallet) {
           const bal = Number(wallet.balance) || 0;
           if (bal < amount) {
-            return alert(`পর্যাপ্ত ব্যালেন্স নেই! "${wallet.name}"-এ আছে ${formatBanglaNumber(bal)} ৳`);
+            return customAlert(`পর্যাপ্ত ব্যালেন্স নেই! "${wallet.name}"-এ আছে ${formatBanglaNumber(bal)} ৳`);
           }
         }
 
         const batch = db.batch();
         const transRef = userRef.collection("transactions").doc();
-        
+
         batch.set(transRef, {
           date, type, category, amount, walletId,
           createdAt: new Date().toISOString()
@@ -306,17 +381,17 @@ function lonefrom() {
         e.target.reset();
         setStatus("লেনদেন সংরক্ষিত হয়েছে ও ওয়ালেট ব্যালেন্স আপডেট হয়েছে");
       } catch (err) {
-        alert("লেনদেন সেভে সমস্যা: " + err.message);
+        customAlert("লেনদেন সেভে সমস্যা: " + err.message);
       } finally {
         if (transSubmitBtn) transSubmitBtn.disabled = false;
       }
     });
 
+    // 🔧 limit নেই: সব আনি, নিজে সাজাই, তারপর প্রথম ১৫টা দেখাই
     function loadRecentTransactions() {
       if (unsubFormsRecent) { try { unsubFormsRecent(); } catch (e) {} unsubFormsRecent = null; }
 
       unsubFormsRecent = userRef.collection("transactions")
-        .limit(15) 
         .onSnapshot(snapshot => {
           lastTransactionsSnapshot = snapshot;
           renderTransactionsTable();
@@ -328,28 +403,24 @@ function lonefrom() {
       const container = document.getElementById("recent-transactions");
       if (!container) return;
 
-      const docsArray = lastTransactionsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      
-      docsArray.sort((a, b) => {
-        const dateA = a.date || '';
-        const dateB = b.date || '';
-        const timeA = a.createdAt || a.timestamp || '';
-        const timeB = b.createdAt || b.timestamp || '';
-        if (dateA === dateB) return String(timeB).localeCompare(String(timeA));
-        return String(dateB).localeCompare(String(dateA));
-      });
+      const validTypes = ["income", "expense", "transfer"];
+
+      const recent = lastTransactionsSnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .filter(d => validTypes.includes(d.type))
+        .sort(compareNewestFirst)
+        .slice(0, 15);
 
       let html = `<table class="transaction-table"><thead><tr><th>তারিখ</th><th>টাইপ</th><th>ক্যাটেগরি</th><th>ওয়ালেট</th><th>পরিমাণ</th></tr></thead><tbody>`;
-      
-      let hasRow = false;
-      docsArray.forEach(d => {
-        const validTypes = ["income", "expense", "transfer"];
-        if (!validTypes.includes(d.type)) return; 
-        
-        hasRow = true;
+
+      if (recent.length === 0) {
+        html += `<tr><td colspan="5" style="text-align:center; color:#6b7280;">কোনো লেনদেন নেই</td></tr>`;
+      }
+
+      recent.forEach(d => {
         let rowClass = "";
         let typeLabel = "";
-        
+
         if (d.type === "income") { rowClass = "income-row"; typeLabel = "আয়"; }
         else if (d.type === "expense") { rowClass = "expense-row"; typeLabel = "ব্যয়"; }
         else { rowClass = "loan-row"; typeLabel = "ট্রান্সফার"; }
@@ -364,16 +435,13 @@ function lonefrom() {
 
         html += `<tr class="${rowClass}">
           <td>${formatDateToBangla(d.date)}</td>
-          <td>${typeLabel}</td>
+          <td style="white-space:nowrap;">${typeLabel}</td>
           <td>${escapeHtml(d.category)}</td>
           <td>${escapeHtml(walletName)}</td>
           <td>${formatBanglaNumber(d.amount)} ৳</td>
         </tr>`;
       });
-      
-      if (!hasRow) {
-        html += `<tr><td colspan="5" style="text-align:center; color:#6b7280;">কোনো লেনদেন নেই</td></tr>`;
-      }
+
       html += "</tbody></table>";
       container.innerHTML = html;
     }
@@ -476,14 +544,14 @@ function lonefrom() {
           let name = '';
 
           if (loanType === 'loan') {
-            if (!nameInput) return alert("লোন গ্রহণ টাইপ নির্বাচন করুন!");
+            if (!nameInput) return customAlert("লোন গ্রহণ টাইপ নির্বাচন করুন!");
             name = nameInput.value.trim();
           } else if (loanType === 'repayment') {
             if (!nameSelect || nameSelect.disabled)
-              return alert("লোন পরিশোধ টাইপ নির্বাচন করুন এবং নাম সিলেক্ট করুন!");
+              return customAlert("লোন পরিশোধ টাইপ নির্বাচন করুন এবং নাম সিলেক্ট করুন!");
             name = nameSelect.value;
           } else {
-            return alert("লোনের ধরণ নির্বাচন করুন!");
+            return customAlert("লোনের ধরণ নির্বাচন করুন!");
           }
 
           const amount = parseFloat(amountInput.value);
@@ -491,9 +559,9 @@ function lonefrom() {
           const walletId = loanWalletSelect.value;
 
           if (!name || !Number.isFinite(amount) || amount <= 0 || !date)
-            return alert("সব ফিল্ড পূরণ করুন");
+            return customAlert("সব ফিল্ড পূরণ করুন");
           if (!walletId)
-            return alert("কোন ওয়ালেটে লোন নিচ্ছেন/পরিশোধ করছেন সেটি নির্বাচন করুন!");
+            return customAlert("কোন ওয়ালেটে লোন নিচ্ছেন/পরিশোধ করছেন সেটি নির্বাচন করুন!");
 
           const entryType = (loanType === 'loan') ? 'income' : 'expense';
           const category = (loanType === 'loan') ? 'লোন গ্রহণ' : 'লোন পরিশোধ';
@@ -503,14 +571,14 @@ function lonefrom() {
             if (wallet) {
               const bal = Number(wallet.balance) || 0;
               if (bal < amount) {
-                return alert(`পর্যাপ্ত ব্যালেন্স নেই! "${wallet.name}"-এ আছে ${formatBanglaNumber(bal)} ৳`);
+                return customAlert(`পর্যাপ্ত ব্যালেন্স নেই! "${wallet.name}"-এ আছে ${formatBanglaNumber(bal)} ৳`);
               }
             }
           }
 
           const batch = db.batch();
           const transRef = userRef.collection("transactions").doc();
-          
+
           batch.set(transRef, {
             name, type: entryType, category, amount, date, walletId,
             createdAt: new Date().toISOString()
@@ -536,7 +604,6 @@ function lonefrom() {
       loadLoansRealtime();
     }
 
-    let loanChartInstance = null;
     function loadLoansRealtime() {
       if (unsubFormsLoans) { try { unsubFormsLoans(); } catch (e) {} unsubFormsLoans = null; }
 
@@ -553,18 +620,11 @@ function lonefrom() {
       if (!tbody) return;
       tbody.innerHTML = '';
 
-      const docsArray = lastLoanSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      
-      docsArray.sort((a, b) => {
-        const dateA = a.date || '';
-        const dateB = b.date || '';
-        const timeA = a.createdAt || a.timestamp || '';
-        const timeB = b.createdAt || b.timestamp || '';
-        if (dateA === dateB) return String(timeB).localeCompare(String(timeA));
-        return String(dateB).localeCompare(String(dateA));
-      });
+      const docsArray = lastLoanSnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort(compareNewestFirst);
 
-      let summaryByPerson = {}, totalLoan = 0, totalRepayment = 0;
+      let summaryByPerson = {};
 
       docsArray.forEach(d => {
         if (!["লোন গ্রহণ", "লোন পরিশোধ"].includes(d.category)) return;
@@ -575,12 +635,10 @@ function lonefrom() {
 
         if (d.category === 'লোন গ্রহণ') {
           tr.classList.add('loan-taken');
-          totalLoan += Number(d.amount) || 0;
           summaryByPerson[d.name] = summaryByPerson[d.name] || { taken: 0, repaid: 0 };
           summaryByPerson[d.name].taken += Number(d.amount) || 0;
         } else {
           tr.classList.add('loan-repaid');
-          totalRepayment += Number(d.amount) || 0;
           summaryByPerson[d.name] = summaryByPerson[d.name] || { taken: 0, repaid: 0 };
           summaryByPerson[d.name].repaid += Number(d.amount) || 0;
         }
@@ -612,39 +670,6 @@ function lonefrom() {
         html += '</tbody></table>';
         summaryDiv.innerHTML = html;
       }
-
-      const canvas = document.getElementById('loanChart');
-      if (!canvas) return;
-
-      const remaining = totalLoan - totalRepayment;
-      const hasData = (totalLoan + totalRepayment + Math.max(remaining, 0)) > 0;
-
-      const ctx = canvas.getContext('2d');
-      if (loanChartInstance) {
-        try { loanChartInstance.destroy(); } catch (e) {}
-        loanChartInstance = null;
-      }
-
-      loanChartInstance = new Chart(ctx, {
-        type: 'pie',
-        data: {
-          labels: hasData ? ['লোন গ্রহণ', 'পরিশোধ', 'বাকি'] : ['কোনো ডাটা নেই'],
-          datasets: [{
-            data: hasData ? [totalLoan, totalRepayment, Math.max(remaining, 0)] : [1],
-            backgroundColor: hasData ? ['#4caf50', '#f44336', '#2196f3'] : ['#9ca3af'],
-            hoverOffset: hasData ? 10 : 0
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            title: { display: true, text: hasData ? 'লোন গ্রহণ বনাম পরিশোধ (৳)' : 'কোনো লোন ডাটা নেই', font: { size: 16 } },
-            tooltip: { enabled: hasData, callbacks: { label: function (ctx) { return `${ctx.label}: ${formatBanglaNumber(ctx.parsed)} টাকা`; } } },
-            legend: { display: hasData }
-          }
-        }
-      });
     }
 
     function loadTransfersRealtime() {
@@ -667,20 +692,10 @@ function lonefrom() {
         return;
       }
 
-      const docsArray = lastTransferSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      
-      const transferList = docsArray.filter(d => {
-        return d.type === "transfer" || d.category === "ওয়ালেট ট্রান্সফার";
-      });
-
-      transferList.sort((a, b) => {
-        const dateA = a.date || '';
-        const dateB = b.date || '';
-        const timeA = a.createdAt || a.timestamp || '';
-        const timeB = b.createdAt || b.timestamp || '';
-        if (dateA === dateB) return String(timeB).localeCompare(String(timeA));
-        return String(dateB).localeCompare(String(dateA));
-      });
+      const transferList = lastTransferSnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .filter(d => d.type === "transfer" || d.category === "ওয়ালেট ট্রান্সফার")
+        .sort(compareNewestFirst);
 
       if (transferList.length === 0) {
         tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#6b7280;">কোনো ট্রান্সফার নেই</td></tr>`;
@@ -710,22 +725,22 @@ function lonefrom() {
         const amount    = parseFloat(transferAmount.value);
 
         if (!date || !fromId || !toId || !Number.isFinite(amount) || amount <= 0) {
-          return alert("সব ফিল্ড পূরণ করুন এবং সঠিক পরিমাণ দিন।");
+          return customAlert("সব ফিল্ড পূরণ করুন এবং সঠিক পরিমাণ দিন।");
         }
         if (fromId === toId) {
-          return alert("একই ওয়ালেটে ট্রান্সফার করা যাবে না!");
+          return customAlert("একই ওয়ালেটে ট্রান্সফার করা যাবে না!");
         }
 
         const fromWallet = allWallets.find(w => w.id === fromId);
         const toWallet   = allWallets.find(w => w.id === toId);
 
         if (!fromWallet || !toWallet) {
-          return alert("ওয়ালেট পাওয়া যায়নি!");
+          return customAlert("ওয়ালেট পাওয়া যায়নি!");
         }
 
         const fromBalance = Number(fromWallet.balance) || 0;
         if (fromBalance < amount) {
-          return alert(`পর্যাপ্ত ব্যালেন্স নেই! "${fromWallet.name}"-এ আছে ${formatBanglaNumber(fromBalance)} ৳`);
+          return customAlert(`পর্যাপ্ত ব্যালেন্স নেই! "${fromWallet.name}"-এ আছে ${formatBanglaNumber(fromBalance)} ৳`);
         }
 
         const batch = db.batch();
@@ -740,7 +755,7 @@ function lonefrom() {
           fromWalletName: fromWallet.name,
           toWalletName: toWallet.name,
           amount,
-          createdAt: new Date().toISOString() 
+          createdAt: new Date().toISOString()
         });
 
         const fromRef = userRef.collection("wallets").doc(fromId);
