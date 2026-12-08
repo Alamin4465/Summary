@@ -2,22 +2,21 @@
    ROOT VARIABLES & THEME
    ============================================ */
 :root {
-  --glass-bg: rgba(255, 255, 255, 0.15);
-  --glass-border: rgba(255, 255, 255, 0.25);
+  --glass-bg: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.15);
   --text-primary: #ffffff;
   --text-secondary: #f3f4f6;
   --success-dark: #059669;
   --danger-dark: #dc2626;
   --primary: #3b82f6;
   --sidebar-width: 260px;
-  --bg-gradient: #ABA0EB;
-  --bg-gradient: linear-gradient(180deg, rgba(171, 160, 235, 1) 0%, rgba(0, 0, 0, 1) 100%);
+  --bg-gradient:linear-gradient(160deg, #3D1A4B 0%, #6B3267 55%, #A6657A 100%);
   --input-max-width: 420px;
   --btn-height: 46px;
 }
 
 body.dark-theme {
-  --glass-bg: rgba(0, 0, 0, 0.3);
+  --glass-bg:rgba(255, 255, 255, 0.08);
   --glass-border: rgba(255, 255, 255, 0.15);
   --text-primary: #ffffff;
   --text-secondary: #e5e7eb;
@@ -55,8 +54,8 @@ html, body {
   top: 0; left: 0; right: 0;
   height: 58px;
   background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--glass-border);
   z-index: 1000;
   align-items: center;
@@ -376,11 +375,17 @@ body.dark-theme .mini-overview-wrapper {
 }
 
 .summary-card {
-  border-radius: 16px; padding: 20px; display: flex; flex-direction: column;
-  justify-content: center; overflow: hidden; position: relative;
+  border-radius: 16px; 
+  padding: 20px; 
+  display: flex; 
+  flex-direction: column;
+  justify-content: center; 
+  overflow: hidden; 
+  position: relative;
   background: #1e293b;
   border: 1px solid rgba(255, 255, 255, 0.15);
-  min-height: 120px; opacity: 0;
+  min-height: 120px;
+  opacity: 0;
   animation: slideUpFade 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
   transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease, border-color 0.3s ease;
 }
@@ -427,6 +432,8 @@ body.dark-theme .mini-overview-wrapper {
 /* ===== INCOME CARD ===== */
 .summary-card.income {
   background: #0f2e26;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
   border-top: 2px solid rgba(16, 185, 129, 0.6);
 }
@@ -444,6 +451,8 @@ body.dark-theme .mini-overview-wrapper {
 /* ===== EXPENSE CARD ===== */
 .summary-card.expense {
   background: #2e121e;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
   border-top: 2px solid rgba(225, 29, 72, 0.6);
 }
@@ -461,6 +470,8 @@ body.dark-theme .mini-overview-wrapper {
 /* ===== BALANCE CARD ===== */
 .summary-card.balance {
   background: #13233d;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
   border-top: 2px solid rgba(59, 130, 246, 0.6);
 }
@@ -1111,11 +1122,13 @@ body.dark-theme #monthlySummary .summary-date-cell { background: rgba(255, 255, 
   left: 15px;
   right: 15px;
   height: 70px;
-  background: rgba(18, 18, 18, 0.85);
-  backdrop-filter: blur(15px);
-  -webkit-backdrop-filter: blur(15px);
   border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35),
+  inset 0 1px 0 rgba(255, 255, 255, 0.08);
   z-index: 2000;
   align-items: center;
   justify-content: space-around;
