@@ -122,7 +122,9 @@ function lonefrom() {
             <option value="loan">লোন গ্রহণ</option>
             <option value="repayment">লোন পরিশোধ</option>
           </select>
-          <div id="loanNameContainer"></div>
+        <div id="loanNameContainer">
+            <input type="text" placeholder="নাম লিখুন">
+        </div>
           <select class="form-input" id="loanWalletSelect" required>
             <option value="">ওয়ালেট নির্বাচন করুন</option>
           </select>
