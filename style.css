@@ -625,7 +625,7 @@ body.dark-theme #content > div > div[style*="height: 380px"] {
   width: 100%; max-width: var(--input-max-width); margin: 0 auto;
 }
 
-..form-input,
+.form-input,
 .form-column input,
 .form-column select,
 .form-column textarea,
