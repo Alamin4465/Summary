@@ -12,7 +12,6 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#ABA0EB" id="theme-color-meta" />
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="আয়-ব্যয়">
   <link rel="apple-touch-icon" href="Image.png">
 
@@ -28,10 +27,10 @@
         if (typeof Chart === 'undefined') return;
         const plugin = window['chartjs-plugin-annotation'];
         if (plugin && typeof Chart.register === 'function') {
-          try { Chart.register(plugin); } catch (e) { console.warn('annotation register:', e); }
+          try { Chart.register(plugin); } catch (e) {}
         }
         if (window.ChartDataLabels && typeof Chart.register === 'function') {
-          try { Chart.register(window.ChartDataLabels); } catch (e) { console.warn('datalabels register:', e); }
+          try { Chart.register(window.ChartDataLabels); } catch (e) {}
         }
       };
       if (document.readyState === 'loading') {
@@ -42,274 +41,97 @@
     })();
   </script>
 
-  <!-- Firebase v9.22.2 -->
-  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js"></script>
+  <style>
+    /* শুধু nav style — style.css কে override না করে */
+    #mainApp .main-nav { display: flex; position: sticky; top: 0; z-index: 100; background: #1f2937; padding: 8px; gap: 8px; }
+    #mainApp .nav-btn { flex: 1; padding: 10px 6px; border: none; border-radius: 10px; background: transparent; color: #fff; cursor: pointer; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    #mainApp .nav-btn i { font-size: 18px; }
+    #mainApp .nav-btn.active { background: #2563eb; }
+  </style>
 </head>
 <body>
 
-  <header class="mobile-topbar">
-    <button id="menu-toggle" aria-label="মেনু">
-      <i class="fas fa-bars"></i>
-    </button>
-    <div class="mobile-title">লোড হচ্ছে...</div>
-  </header>
-
-  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
-
-  <aside class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-      <div class="logo-box">
-        <i class="fas fa-wallet" style="color: var(--primary);"></i>
-        <span>আয়-ব্যয় ব্যবস্থাপনা</span>
-      </div>
-    </div>
-
-    <div id="user-name" role="button" tabindex="0" title="প্রোফাইল দেখুন" aria-label="প্রোফাইল দেখুন">
-      <i class="fas fa-user-circle" style="font-size: 2.2rem; color: var(--primary);"></i>
-      <div class="profile-name-row">
-        <strong>লোড হচ্ছে...</strong>
-        <i class="fas fa-sign-in-alt"></i>
-      </div>
-    </div>
-
-    <div class="theme-toggle-wrapper">
-      <span id="theme-label">ডিফল্ট থিম</span>
-      <label class="switch">
-        <input type="checkbox" id="theme-toggle" aria-label="থিম পরিবর্তন">
-        <span class="slider round"></span>
-      </label>
-    </div>
-
-    <div class="savings-toggle-wrapper">
-      <span>সেভিংস চালু</span>
-      <label class="switch">
-        <input type="checkbox" id="savings-toggle" checked aria-label="সেভিংস চালু বা বন্ধ">
-        <span class="slider round"></span>
-      </label>
-    </div>
-
-    <!-- সেভিংস নোটিফিকেশন (সবসময় ফিক্সড থাকবে) -->
-    <div id="today-saving-status"><span>লোড হচ্ছে...</span></div>
-
-    <!-- 🆕 খরচের অ্যালার্ট (ডিফল্টভাবে লুকানো থাকবে) -->
-    <div id="expense-warning-status" style="display: none; padding: 10px 12px; border-radius: 10px; font-size: 0.85rem; margin-bottom: 10px; text-align: center; font-weight: 600; background: rgba(239, 68, 68, 0.2); color: #ffffff; line-height: 1.4;">
-      <div class="scroll-text" id="expense-warning-text">⚠️</div>
-    </div>
-
-    <button id="mark-saving-btn" style="display:none;">আজকের সঞ্চয় সম্পন্ন করলাম</button>
-
-    <nav id="topbar">
-      <div class="menu-row">
-        <button class="menu-button active" id="nav-dashboard"><i class="fas fa-home"></i> ড্যাশবোর্ড</button>
-        <button class="menu-button" id="nav-forms"><i class="fas fa-file-alt"></i> ফর্মস</button>
-        <button class="menu-button" id="nav-submit"><i class="fas fa-credit-card"></i> ট্রানজেকশন</button>
-        <button class="menu-button" id="nav-filter"><i class="fas fa-search"></i> ফিল্টার</button>
-        <button class="menu-button" id="nav-settings"><i class="fas fa-cog"></i> সেটিংস</button>
-      </div>
+  <!-- ═══════════ MAIN APP ═══════════ -->
+  <div id="mainApp" style="display:none;">
+    <nav class="main-nav">
+      <button class="nav-btn active" data-tab="dashboard" onclick="showAppTab('dashboard')">
+        <i class="fas fa-home"></i><span>ড্যাশবোর্ড</span>
+      </button>
+      <button class="nav-btn" data-tab="form" onclick="showAppTab('form')">
+        <i class="fas fa-plus-circle"></i><span>ফর্ম</span>
+      </button>
+      <button class="nav-btn" data-tab="profile" onclick="showAppTab('profile')">
+        <i class="fas fa-user"></i><span>প্রোফাইল</span>
+      </button>
     </nav>
-  </aside>
+    <div id="content"></div>
+  </div>
 
-  <main id="content">
-    <p>লোড হচ্ছে...</p>
-  </main>
+  <!-- Loading spinner (redirect হওয়ার আগে) -->
+  <div id="loadingScreen" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#111;color:#fff;font-family:sans-serif;">
+    <div style="text-align:center;">
+      <i class="fas fa-spinner fa-spin" style="font-size:36px;"></i>
+      <p style="margin-top:12px;">লোড হচ্ছে...</p>
+    </div>
+  </div>
 
-  <!-- 🆕 Mobile Bottom Navigation Bar -->
-  <nav class="bottom-nav">
-    <button class="nav-item active" id="bnav-dashboard">
-      <i class="fas fa-home"></i>
-      <span>হোম</span>
-    </button>
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
 
-    <button class="nav-item" id="bnav-transaction">
-      <i class="fas fa-credit-card"></i>
-      <span>ট্রানজেকশন</span>
-    </button>
-
-    <button class="nav-item" id="bnav-forms">
-      <i class="fas fa-file-alt"></i>
-      <span>ফর্মস</span>
-    </button>
-
-    <button class="nav-item" id="bnav-filter">
-      <i class="fas fa-search"></i>
-      <span>ফিল্টার</span>
-    </button>
-
-    <button class="nav-item" id="bnav-settings">
-      <i class="fas fa-cog"></i>
-      <span>সেটিংস</span>
-    </button>
-  </nav>
-
-  <!-- JS files -->
-  <script src="utils.js"></script>          <!-- 🆕 সবার আগে -->
-  <script src="main.js"></script>
-  <script src="monthday.js"></script>
-  <script src="transactionfrom.js"></script>
-  <script src="from.js"></script>
+  <!-- Config + App scripts -->
+  <script src="firebase-config.js"></script>
   <script src="dashboard.js"></script>
+  <script src="from.js"></script>
   <script src="proflie.js"></script>
 
-  <!-- Main UI Script -->
   <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      const menuToggle  = document.getElementById('menu-toggle');
-      const sidebar     = document.getElementById('sidebar');
-      const backdrop    = document.getElementById('sidebar-backdrop');
-      const menuButtons = document.querySelectorAll('.menu-button');
-      const mobileTitle = document.querySelector('.mobile-title');
-      const content     = document.getElementById('content');
-      const bottomNav   = document.querySelector('.bottom-nav');
+    window.currentUser = null;
 
-      const sectionTitles = {
-        'nav-dashboard': 'ড্যাশবোর্ড',
-        'nav-forms':     'ফর্মস',
-        'nav-submit':    'ট্রানজেকশন',
-        'nav-filter':    'ফিল্টার',
-        'nav-settings':  'সেটিংস'
-      };
-
-      function toggleMenu() {
-        if (sidebar) {
-          sidebar.classList.toggle('active');
-          const isActive = sidebar.classList.contains('active');
-          if (bottomNav) bottomNav.style.display = isActive ? 'none' : 'flex';
-        }
-        if (backdrop) backdrop.classList.toggle('active');
-      }
-
-      function closeMenu() {
-        if (sidebar) sidebar.classList.remove('active');
-        if (backdrop) backdrop.classList.remove('active');
-        if (bottomNav) bottomNav.style.display = 'flex';
-      }
-
-      if (menuToggle) menuToggle.addEventListener('click', toggleMenu);
-      if (backdrop)   backdrop.addEventListener('click', closeMenu);
-
-      menuButtons.forEach(btn => {
-        btn.addEventListener('click', () => {
-          if (mobileTitle && sectionTitles[btn.id]) {
-            mobileTitle.textContent = sectionTitles[btn.id];
-          }
-          if (window.innerWidth <= 768) closeMenu();
-        });
+    // ═══════════ Tab switcher ═══════════
+    function showAppTab(tab) {
+      document.querySelectorAll('.nav-btn[data-tab]').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
       });
 
-      if (content && mobileTitle) {
-        const syncTitle = () => {
-          const titleEl = content.querySelector('.titel');
-          if (titleEl) {
-            const text = titleEl.textContent.trim();
-            if (text) mobileTitle.textContent = text;
-          }
-        };
-        syncTitle();
-        try {
-          new MutationObserver(syncTitle).observe(content, { childList: true, subtree: true });
-        } catch (e) {
-          console.warn('MutationObserver failed:', e);
-        }
+      // পুরনো chart/listener cleanup (tab বদলালে memory leak এড়াতে)
+      if (typeof cleanupDashboard === 'function') cleanupDashboard();
+      if (typeof cleanupFormListeners === 'function') cleanupFormListeners();
+
+      if (tab === 'dashboard' && typeof loadDashboardSummary === 'function') {
+        loadDashboardSummary();
+      } else if (tab === 'form' && typeof lonefrom === 'function') {
+        lonefrom();
+      } else if (tab === 'profile' && typeof loadProfileInfo === 'function') {
+        loadProfileInfo();
       }
+    }
 
-      // Theme logic
-      const themeToggle = document.getElementById('theme-toggle');
-      const themeLabel  = document.getElementById('theme-label');
-      const themeMeta   = document.getElementById('theme-color-meta');
+    // ═══════════ Auth guard ═══════════
+    firebase.auth().onAuthStateChanged(user => {
+      window.currentUser = user;
+      const mainApp = document.getElementById('mainApp');
+      const loading = document.getElementById('loadingScreen');
 
-      if (themeToggle && document.body) {
-        let savedTheme = 'default';
-        try { savedTheme = localStorage.getItem('appTheme') || 'default'; } catch (e) { }
-
-        if (savedTheme === 'dark') {
-          document.body.classList.add('dark-theme');
-          themeToggle.checked = true;
-          if (themeLabel) themeLabel.textContent = 'ডার্ক থিম';
-          if (themeMeta) themeMeta.content = '#450a0a';
-        }
-
-        themeToggle.addEventListener('change', (e) => {
-          if (e.target.checked) {
-            document.body.classList.add('dark-theme');
-            try { localStorage.setItem('appTheme', 'dark'); } catch (err) {}
-            if (themeLabel) themeLabel.textContent = 'ডার্ক থিম';
-            if (themeMeta) themeMeta.content = '#450a0a';
-          } else {
-            document.body.classList.remove('dark-theme');
-            try { localStorage.setItem('appTheme', 'default'); } catch (err) {}
-            if (themeLabel) themeLabel.textContent = 'ডিফল্ট থিম';
-            if (themeMeta) themeMeta.content = '#ABA0EB';
-          }
-        });
+      if (user) {
+        if (loading) loading.style.display = 'none';
+        mainApp.style.display = 'block';
+        showAppTab('dashboard');
+      } else {
+        // 🔒 Not logged in → login.html
+        window.location.href = 'login.html';
       }
-
-      // ==========================================
-      // 🆕 Mobile Bottom Nav Logic
-      // ==========================================
-      const bnavDashboard   = document.getElementById('bnav-dashboard');
-      const bnavTransaction = document.getElementById('bnav-transaction');
-      const bnavForms       = document.getElementById('bnav-forms');
-      const bnavFilter      = document.getElementById('bnav-filter');
-      const bnavSettings    = document.getElementById('bnav-settings');
-
-      function setActiveBottomNav(activeBtn) {
-        const allNavItems = document.querySelectorAll('.bottom-nav .nav-item');
-        allNavItems.forEach(item => item.classList.remove('active'));
-        if (activeBtn) activeBtn.classList.add('active');
-      }
-
-      // 🆕 Safe helper — nav button click with existence check
-      function triggerNav(id) {
-        const btn = document.getElementById(id);
-        if (btn) btn.click();
-      }
-
-      if (bnavDashboard) bnavDashboard.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        closeMenu();
-        setActiveBottomNav(bnavDashboard);
-        triggerNav('nav-dashboard');
-      });
-
-      if (bnavTransaction) bnavTransaction.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        closeMenu();
-        setActiveBottomNav(bnavTransaction);
-        triggerNav('nav-submit');
-      });
-
-      if (bnavForms) bnavForms.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        closeMenu();
-        setActiveBottomNav(bnavForms);
-        triggerNav('nav-forms');
-      });
-
-      if (bnavFilter) bnavFilter.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        closeMenu();
-        setActiveBottomNav(bnavFilter);
-        triggerNav('nav-filter');
-      });
-
-      if (bnavSettings) bnavSettings.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        closeMenu();
-        setActiveBottomNav(bnavSettings);
-        triggerNav('nav-settings');
-      });
     });
   </script>
 
+  <!-- SW registration -->
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js')
-          .then(reg => console.log('SW registered:', reg.scope))
-          .catch(err => console.log('SW registration failed:', err));
+        navigator.serviceWorker.register('sw.js')
+          .then(reg => console.log('✅ SW:', reg.scope))
+          .catch(err => console.warn('⚠️ SW fail:', err));
       });
     }
   </script>
