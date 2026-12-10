@@ -1,78 +1,53 @@
 // ============================================
-// transactionfrom.js — সম্পূর্ণ (Wallet Overview Flat Brand Colors)
+// transactionfrom.js — সম্পূর্ণ (Shared Wallet Colors + Realtime)
 // ============================================
 
-let unsubscribeTransaction = null;
-let allTransactions = [];
-let currentFilter = "all";
+// ============================================
+// 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল ও লিসেনার হোল্ডার
+// ============================================
+let unsubscribeTransaction = null;  // transactions listener unsubscribe
+let allTransactions = [];           // সব লেনদেন (রেন্ডারের জন্য)
+let currentFilter = "all";          // 'all' | 'income' | 'expense'
 
-let allWallets = [];
-let unsubscribeWallets = null;
-let walletChartInstance = null;
-let incomeExpenseChart = null;
+let allWallets = [];                // সব ওয়ালেট
+let unsubscribeWallets = null;      // wallets listener unsubscribe
+let walletChartInstance = null;     // doughnut chart instance
+let incomeExpenseChart = null;      // pie chart instance
 
-// ফাইল-লোকাল বাংলা নাম্বার helper
+
+// ============================================
+// 📌 সেকশন ০২: বাংলা নাম্বার helper
+// ============================================
 function toBanglaNumberLocal(number) {
   if (typeof number !== "number") number = parseFloat(number);
   if (!Number.isFinite(number)) number = 0;
   return number.toLocaleString('bn-BD', { maximumFractionDigits: 2 });
 }
 
+
 // ============================================
-// 🎨 ওয়ালেট ব্র্যান্ড স্টাইল — Dashboard card-এর সাথে হুবহু মিল
+// 📌 সেকশন ০৩: ওয়ালেট ব্র্যান্ড কালার (dashboard.js থেকে শেয়ার্ড)
+// --------------------------------------------
+// dashboard.js-এ সংজ্ঞায়িত WALLET_BRAND_COLORS ও getWalletBrandStyle ব্যবহার করছি।
+// fallback: dashboard.js এখনো লোড না হলে নিরপেক্ষ ধূসর রঙ।
 // ============================================
-function getWalletBrandStyle(wallet, fallbackIndex) {
-  const name = String(wallet.name || '').toLowerCase();
-  const startsWord = (t) => new RegExp('(^|[^a-z0-9])' + t).test(name);
+const _WALLET_STYLE_FALLBACK = {
+  color: '#64748b',
+  color2: '#334155',
+  gradient: 'linear-gradient(135deg, #64748b 0%, #334155 100%)'
+};
 
-  const style = (c1, c2) => ({
-    color: c1,
-    color2: c2,
-    gradient: `linear-gradient(135deg, ${c1} 0%, ${c2} 100%)`
-  });
-
-  // === মোবাইল ব্যাংকিং (MFS) ===
-  if (name.includes('bkash') || name.includes('বিকাশ')) return style('#e2136e', '#b00b57');
-  if (name.includes('nagad') || name.includes('nagod') || name.includes('নগদ')) return style('#f7941d', '#d97800');
-  if (name.includes('rocket') || name.includes('roket') || name.includes('রকেট')) return style('#8b2d8b', '#5c1d5c');
-  if (name.includes('upay') || name.includes('উপায়')) return style('#ff6b00', '#cc5500');
-  if (startsWord('tap') || name.includes('ট্যাপ')) return style('#004c97', '#002f5e');
-  if (name.includes('mcash') || name.includes('এমক্যাশ')) return style('#008080', '#005959');
-
-  // === ক্যাশ ===
-  if (name.includes('cash') || name.includes('ক্যাশ')) return style('#16a34a', '#15803d');
-
-  // === ব্যাংক সমূহ ===
-  if (startsWord('dbbl') || name.includes('dutch') || name.includes('ডাচ')) return style('#2563eb', '#1e40af');
-  if (name.includes('islami') || startsWord('ibbl') || name.includes('ইসলামী')) return style('#047857', '#064e3b');
-  if (startsWord('city') || name.includes('সিটি')) return style('#dc2626', '#991b1b');
-  if (startsWord('brac') || name.includes('ব্র্যাক')) return style('#004a99', '#003366');
-  if (startsWord('sibl') || name.includes('সিবিএল')) return style('#007b3e', '#004d26');
-  if (startsWord('ucb') || name.includes('ইউসিবি') || name.includes('ইউসিবিএল')) return style('#e31837', '#a61227');
-  if (name.includes('agrani') || name.includes('অগ্রণী')) return style('#00509e', '#003366');
-  if (name.includes('janata') || name.includes('জনতা')) return style('#c8102e', '#8c0b20');
-  if (name.includes('sonali') || name.includes('সোনালী')) return style('#0033cc', '#001a66');
-  if (name.includes('rupali') || name.includes('রূপালী')) return style('#00a651', '#007336');
-  if (name.includes('pubali') || name.includes('পুবালী')) return style('#f7941d', '#b86b0b');
-  if (startsWord('prime') || name.includes('প্রাইম')) return style('#e31e24', '#a61419');
-  if (name.includes('bank') || name.includes('ব্যাংক')) return style('#0f766e', '#115e59');
-
-  // === Fallback ===
-  const fallbacks = [
-    style('#a855f7', '#7e22ce'),
-    style('#ec4899', '#be185d'),
-    style('#f59e0b', '#b45309'),
-    style('#84cc16', '#4d7c0f'),
-    style('#14b8a6', '#0f766e'),
-    style('#64748b', '#334155'),
-    style('#06b6d4', '#0e7490'),
-    style('#6366f1', '#4338ca'),
-    style('#f43f5e', '#be123c')
-  ];
-  return fallbacks[(fallbackIndex || 0) % fallbacks.length];
+function getWalletBrandStyle(name, fallbackIndex) {
+  if (typeof window.getWalletBrandStyle === 'function') {
+    return window.getWalletBrandStyle(name, fallbackIndex);
+  }
+  return _WALLET_STYLE_FALLBACK;
 }
 
-// 🔧 hex → rgba
+
+// ============================================
+// 📌 সেকশন ০৪: hex → rgba helper
+// ============================================
 function hexToRgba(hex, alpha) {
   hex = String(hex || '').replace('#', '');
   if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
@@ -83,7 +58,10 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-// 🔧 নিজস্ব confirm/alert ডায়ালগ
+
+// ============================================
+// 📌 সেকশন ০৫: ডায়ালগ হেল্পার (alert + confirm)
+// ============================================
 function showDialog({ message, confirmText = "ঠিক আছে", cancelText = null, danger = false }) {
   return new Promise((resolve) => {
     const old = document.querySelector(".app-dialog-backdrop");
@@ -136,7 +114,11 @@ function customConfirm(message, confirmText = "নিশ্চিত করু�
   return showDialog({ message, confirmText, cancelText: "বাতিল", danger: true });
 }
 
-// তৈরির সময় helper
+
+// ============================================
+// 📌 সেকশন ০৬: সাধারণ হেল্পার
+// ============================================
+// তৈরির সময় (মিলিসেকেন্ড) — নতুন ডাটায় createdAt, পুরনো ডাটায় timestamp
 function createdMillis(t) {
   if (t.timestamp && typeof t.timestamp.toMillis === "function") return t.timestamp.toMillis();
   const parsed = Date.parse(t.createdAt || "");
@@ -150,11 +132,15 @@ function escapeHtml(v) {
   }[c]));
 }
 
+// Firestore collection shortcut
 function userCol(name) {
   return firebase.firestore().collection("users").doc(currentUser.uid).collection(name);
 }
 
-// 🔧 ডিলিট
+
+// ============================================
+// 📌 সেকশন ০৭: লেনদেন ডিলিট (ট্রানজেকশনে ব্যালেন্স রিভার্স)
+// ============================================
 async function deleteTransactionById(docId) {
   const db = firebase.firestore();
   const walletsCol = userCol("wallets");
@@ -167,12 +153,13 @@ async function deleteTransactionById(docId) {
     const t = txSnap.data();
     const amount = Number(t.amount) || 0;
 
+    // ডিলিটে ব্যালেন্স রিভার্স করি
     const deltas = {};
     const add = (id, d) => { if (id) deltas[id] = (deltas[id] || 0) + d; };
 
     if (t.category === "ওয়ালেট ট্রান্সফার") {
-      add(t.fromWalletId, amount);
-      add(t.toWalletId, -amount);
+      add(t.fromWalletId, amount);   // প্রেরকের টাকা ফেরত
+      add(t.toWalletId, -amount);    // প্রাপকের টাকা কাটি
     } else if (t.walletId) {
       add(t.walletId, t.type === "income" ? -amount : amount);
     }
@@ -180,6 +167,7 @@ async function deleteTransactionById(docId) {
     const ids = Object.keys(deltas);
     const snaps = await Promise.all(ids.map(id => tx.get(walletsCol.doc(id))));
 
+    // ঋণাত্মক ব্যালেন্স চেক
     snaps.forEach((snap, i) => {
       if (!snap.exists) return;
       const delta = deltas[ids[i]];
@@ -189,6 +177,7 @@ async function deleteTransactionById(docId) {
       }
     });
 
+    // আপডেট + ডিলিট (atomic)
     snaps.forEach((snap, i) => {
       if (!snap.exists) return;
       tx.update(snap.ref, { balance: firebase.firestore.FieldValue.increment(deltas[ids[i]]) });
@@ -197,11 +186,17 @@ async function deleteTransactionById(docId) {
   });
 }
 
-// ------------------ ট্রানজেকশন লোড ------------------
+
+// ============================================
+// 📌 সেকশন ০৮: MAIN ENTRY — ট্রানজেকশন পেজ লোড
+// ============================================
 function loadTransactions() {
   const content = document.getElementById("content");
   if (!content) return;
 
+  // --------------------------------------------
+  // ৮.১) HTML skeleton
+  // --------------------------------------------
   content.innerHTML = `
     <h2 class="titel">ট্রানজেকশন</h2>
 
@@ -236,6 +231,9 @@ function loadTransactions() {
     </div>
   `;
 
+  // --------------------------------------------
+  // ৮.২) ফিল্টার বাটন ইভেন্ট
+  // --------------------------------------------
   document.querySelectorAll("#filterButtons .filterBtn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#filterButtons .filterBtn").forEach((b) =>
@@ -249,6 +247,9 @@ function loadTransactions() {
     });
   });
 
+  // --------------------------------------------
+  // ৮.৩) টেবিলে edit/delete button delegation
+  // --------------------------------------------
   const tbody = document.querySelector("#transactionTable tbody");
   if (tbody) {
     tbody.addEventListener("click", async (e) => {
@@ -279,10 +280,17 @@ function loadTransactions() {
     });
   }
 
+  // --------------------------------------------
+  // ৮.৪) ডাটা লোড শুরু
+  // --------------------------------------------
   loadWalletsForTransactions();
   fetchTransactionsRealtime();
 }
 
+
+// ============================================
+// 📌 সেকশন ০৯: ওয়ালেট রিয়েলটাইম লিসেনার
+// ============================================
 function loadWalletsForTransactions() {
   if (!currentUser) return;
   if (unsubscribeWallets) unsubscribeWallets();
@@ -300,19 +308,24 @@ function loadWalletsForTransactions() {
 
       renderWalletSummary();
 
+      // টেবিল রি-রেন্ডার (ওয়ালেট নাম আপডেট পেতে)
       if (document.querySelector("#transactionTable tbody")) {
         renderTransactionTable();
       }
     }, err => console.error("ওয়ালেট লোডে সমস্যা:", err));
 }
 
+
 // ============================================
-// 🎨 ওয়ালেট সারাংশ — Flat brand color pie + Gradient legend
+// 📌 সেকশন ১০: Wallet Overview (Doughnut + Legend)
+// --------------------------------------------
+// শেয়ার্ড কালার ব্যবহার করছি → dashboard-এর সাথে হুবহু মিল
 // ============================================
 function renderWalletSummary() {
   const div = document.getElementById('walletSummary');
   if (!div) return;
 
+  // empty state
   if (allWallets.length === 0) {
     div.innerHTML = `
       <p style="text-align:center; padding:14px; background:rgba(255,255,255,0.05); border-radius:12px; color:#fff; border:1px solid rgba(255,255,255,0.1);">
@@ -321,6 +334,7 @@ function renderWalletSummary() {
     return;
   }
 
+  // ব্যালেন্স অনুযায়ী desc sort
   const sorted = [...allWallets].sort((a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
 
   let total = 0;
@@ -339,15 +353,15 @@ function renderWalletSummary() {
   const chartBgColors = [];
   let legendHtml = '';
 
-  // 🎨 Active wallets
+  // ---- ১০.১) Active wallets ----
   activeWallets.forEach((w, index) => {
     const bal = Number(w.balance) || 0;
     const percent = total > 0 ? ((bal / total) * 100).toFixed(0) : 0;
-    const style = getWalletBrandStyle(w, index);
+    const style = getWalletBrandStyle(w.name, index);   // ← শেয়ার্ড কালার
 
     chartLabels.push(w.name);
     chartData.push(bal);
-    chartBgColors.push(style.color);  // flat brand color for pie slice
+    chartBgColors.push(style.color);
 
     legendHtml += `
       <div class="wallet-legend-item" style="
@@ -408,10 +422,10 @@ function renderWalletSummary() {
     `;
   });
 
-  // 💧 Zero wallets — faded
+  // ---- ১০.২) Zero wallets (faded) ----
   zeroWallets.forEach((w, i) => {
     const realBal = Number(w.balance) || 0;
-    const style = getWalletBrandStyle(w, i);
+    const style = getWalletBrandStyle(w.name, i);
     legendHtml += `
       <div class="wallet-legend-item" style="
         background: ${style.gradient};
@@ -470,6 +484,7 @@ function renderWalletSummary() {
     `;
   });
 
+  // ---- ১০.৩) কার্ড + চার্ট কন্টেইনার ----
   div.innerHTML = `
     <div class="wallet-overview-card" style="
       background: var(--glass-bg);
@@ -506,7 +521,7 @@ function renderWalletSummary() {
     </div>
   `;
 
-  // 🍩 Doughnut chart — FLAT brand colors (এটা সব version-এ কাজ করে)
+  // ---- ১০.৪) Doughnut chart রেন্ডার ----
   const canvas = document.getElementById('walletDoughnutChart');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -527,7 +542,7 @@ function renderWalletSummary() {
       labels: safeLabels,
       datasets: [{
         data: safeData,
-        backgroundColor: safeColors,  // ✅ FLAT array — guaranteed to work
+        backgroundColor: safeColors,
         borderWidth: 3,
         borderColor: 'rgba(255,255,255,0.35)',
         hoverOffset: hasData ? 8 : 0,
@@ -546,7 +561,10 @@ function renderWalletSummary() {
   });
 }
 
-// চার্ট (আয় ও ব্যয়)
+
+// ============================================
+// 📌 সেকশন ১১: আয়/ব্যয় ক্যাটেগরি পাই চার্ট
+// ============================================
 function renderIncomeExpenseCategoryChart(transactions, filter) {
   const canvas = document.getElementById("incomeExpenseChart");
   if (!canvas) return;
@@ -558,6 +576,7 @@ function renderIncomeExpenseCategoryChart(transactions, filter) {
     incomeExpenseChart = null;
   }
 
+  // ক্যাটেগরি-ভিত্তিক মোট আয়/ব্যয়
   const categoryTotals = {};
   (transactions || []).forEach((t) => {
     if (t.type === "transfer") return;
@@ -578,6 +597,7 @@ function renderIncomeExpenseCategoryChart(transactions, filter) {
   const greenColors = ["rgba(0, 128, 0, 0.85)", "rgba(34, 139, 34, 0.85)", "rgba(50, 205, 50, 0.85)", "rgba(0, 100, 0, 0.85)", "rgba(144, 238, 144, 0.85)"];
   const redColors = ["rgba(255, 0, 0, 0.85)", "rgba(220, 20, 60, 0.85)", "rgba(178, 34, 34, 0.85)", "rgba(139, 0, 0, 0.85)", "rgba(255, 99, 71, 0.85)"];
 
+  // ফিল্টার অনুযায়ী ডাটা বাছাই
   if (filter === "income") {
     labels = Object.keys(categoryTotals).filter(c => categoryTotals[c].income > 0);
     data = labels.map(cat => categoryTotals[cat].income);
@@ -604,6 +624,7 @@ function renderIncomeExpenseCategoryChart(transactions, filter) {
   const totalSum = data.reduce((a, b) => a + b, 0);
   const hasData = data.length > 0 && totalSum > 0;
 
+  // বাংলা পার্সেন্ট ফরম্যাট
   function formatBanglaPercent(value) {
     const banglaDigits = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
     const num = Number(value);
@@ -679,7 +700,10 @@ function renderIncomeExpenseCategoryChart(transactions, filter) {
   });
 }
 
-// ডেটা ফেচ
+
+// ============================================
+// 📌 সেকশন ১২: লেনদেন রিয়েলটাইম ডাটা লোড
+// ============================================
 function fetchTransactionsRealtime() {
   if (!currentUser) return;
   if (unsubscribeTransaction) unsubscribeTransaction();
@@ -697,6 +721,7 @@ function fetchTransactionsRealtime() {
         allTransactions.push({ id: doc.id, ...doc.data() });
       });
 
+      // তারিখ desc → তৈরির সময় desc
       allTransactions.sort((a, b) => {
         const d = String(b.date || "").localeCompare(String(a.date || ""));
         if (d !== 0) return d;
@@ -709,11 +734,16 @@ function fetchTransactionsRealtime() {
     }, err => console.error("Transactions realtime error:", err));
 }
 
+
+// ============================================
+// 📌 সেকশন ১৩: লেনদেন টেবিল রেন্ডার (ফিল্টারসহ)
+// ============================================
 function renderTransactionTable() {
   const tbody = document.querySelector("#transactionTable tbody");
   if (!tbody) return;
   tbody.innerHTML = "";
 
+  // ফিল্টার অনুযায়ী ছাঁকা
   const filtered = allTransactions.filter(
     t => (currentFilter === "all" || (t.type || "") === currentFilter)
   );
@@ -722,6 +752,7 @@ function renderTransactionTable() {
     const type = t.type || "";
     const row = document.createElement("tr");
 
+    // row class বা inline style
     if (type === "transfer") {
       row.style.background = "rgba(59, 130, 246, 0.15)";
       row.style.borderLeft = "4px solid #3b82f6";
@@ -736,9 +767,7 @@ function renderTransactionTable() {
     let displayCategory = t.category || "";
     const isTransfer = t.category === "ওয়ালেট ট্রান্সফার";
 
-    if (isTransfer) {
-      // colspan
-    } else if (t.walletId) {
+    if (!isTransfer && t.walletId) {
       const w = allWallets.find(x => x.id === t.walletId);
       if (w) walletName = w.name || '—';
     }
@@ -770,7 +799,10 @@ function renderTransactionTable() {
   });
 }
 
-// Mini Overview Bar
+
+// ============================================
+// 📌 সেকশন ১৪: Mini Overview Bar (আয় / ব্যয় / ব্যালেন্স)
+// ============================================
 function renderSummary(transactions) {
   const summaryDiv = document.getElementById("summary");
   if (!summaryDiv) return;
@@ -822,8 +854,9 @@ function renderSummary(transactions) {
   `;
 }
 
+
 // ============================================
-// 🔧 Edit Overlay
+// 📌 সেকশন ১৫: Edit Overlay (লেনদেন সম্পাদনা)
 // ============================================
 async function showFixedOverlay(id) {
   if (!currentUser) return;
@@ -831,6 +864,7 @@ async function showFixedOverlay(id) {
   const db = firebase.firestore();
   const docRef = db.collection("users").doc(currentUser.uid).collection("transactions").doc(id);
 
+  // ---- ১৫.১) ডাটা লোড ----
   let data;
   try {
     const doc = await docRef.get();
@@ -841,15 +875,18 @@ async function showFixedOverlay(id) {
     return customAlert("ডাটা লোডে সমস্যা: " + err.message);
   }
 
+  // ট্রান্সফার এডিট ব্লক
   if (data.category === "ওয়ালেট ট্রান্সফার") {
     return customAlert("ওয়ালেট ট্রান্সফার এন্ট্রি এখান থেকে সরাসরি এডিট করা যাবে না। ডিলিট করে আবার করুন।");
   }
 
+  // পুরনো overlay সরাই
   const existing = document.querySelector(".edit-overlay-fixed");
   if (existing) existing.remove();
 
   document.body.style.overflow = "hidden";
 
+  // ---- ১৫.২) Overlay HTML ----
   const overlay = document.createElement("div");
   overlay.className = "edit-overlay-fixed";
 
@@ -877,6 +914,7 @@ async function showFixedOverlay(id) {
   const categorySelect = overlay.querySelector(".category-select");
   const walletSelect = overlay.querySelector(".wallet-select");
 
+  // ---- ১৫.৩) ক্যাটেগরি লোড ----
   async function loadCategories(type) {
     try {
       const snapshot = await db.collection("users").doc(currentUser.uid)
@@ -895,6 +933,7 @@ async function showFixedOverlay(id) {
     }
   }
 
+  // ---- ১৫.৪) ওয়ালেট লোড ----
   function loadWalletsDropdown() {
     walletSelect.innerHTML = `<option value="">ওয়ালেট নির্বাচন করুন</option>`;
     allWallets.forEach(w => {
@@ -909,6 +948,7 @@ async function showFixedOverlay(id) {
   await loadCategories(data.type || "income");
   loadWalletsDropdown();
 
+  // টাইপ বদলালে ক্যাটেগরি রি-লোড
   typeSelect.addEventListener("change", () => loadCategories(typeSelect.value));
 
   const saveBtn = overlay.querySelector(".save-btn");
@@ -919,6 +959,7 @@ async function showFixedOverlay(id) {
     document.body.style.overflow = "";
   }
 
+  // ---- ১৫.৫) সংরক্ষণ (atomic transaction) ----
   saveBtn.addEventListener("click", async () => {
     if (saveBtn.disabled) return;
 
@@ -927,6 +968,7 @@ async function showFixedOverlay(id) {
     const newWalletId = walletSelect.value;
     const newAmount = parseFloat(amountInput.value);
 
+    // ভ্যালিডেশন
     if (!dateInput.value || !typeSelect.value || !categorySelect.value || isNaN(newAmount) || newAmount <= 0) {
       return customAlert("সব ফিল্ড পূরণ করুন!");
     }
@@ -952,6 +994,7 @@ async function showFixedOverlay(id) {
         const oldType = old.type || "expense";
         const oldWalletId = old.walletId;
 
+        // পুরনো প্রভাব রিভার্স + নতুন প্রভাব প্রয়োগ
         const deltas = {};
         const add = (wid, d) => { if (wid) deltas[wid] = (deltas[wid] || 0) + d; };
 
@@ -961,6 +1004,7 @@ async function showFixedOverlay(id) {
         const ids = Object.keys(deltas);
         const snaps = await Promise.all(ids.map(wid => tx.get(walletsCol.doc(wid))));
 
+        // ব্যালেন্স চেক
         snaps.forEach((snap, i) => {
           const wid = ids[i];
           if (!snap.exists) {
@@ -974,6 +1018,7 @@ async function showFixedOverlay(id) {
           }
         });
 
+        // আপডেট + ট্রানজেকশন আপডেট
         snaps.forEach((snap, i) => {
           if (!snap.exists) return;
           tx.update(snap.ref, { balance: firebase.firestore.FieldValue.increment(deltas[ids[i]]) });
