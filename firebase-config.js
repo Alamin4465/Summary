@@ -1,5 +1,5 @@
 // ============================================
-// firebase-config.js — সম্পূর্ণ (Offline persistence সহ)
+// firebase-config.js — Offline-friendly
 // ============================================
 
 const firebaseConfig = {
@@ -11,28 +11,27 @@ const firebaseConfig = {
   appId: "1:1095511426817:web:117d3f6748ace7dfb0fd00"
 };
 
-// 🔧 Duplicate init guard
 if (!firebase.apps.length) {
   firebase.initializeApp(firebaseConfig);
 }
 
-// 🔧 Global auth ও db
 const auth = firebase.auth();
 const db = firebase.firestore();
 
-// ============================================
-// 🔥 Offline Persistence (অফলাইনে data add করার জন্য)
-// ============================================
+// Auth persistence — reload-এও logged in থাকবে
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+  .then(() => console.log('✅ Auth persistence: LOCAL'))
+  .catch(err => console.warn('⚠️ Auth persistence:', err.code));
+
+// Offline persistence
 db.enablePersistence({ synchronizeTabs: true })
-  .then(() => {
-    console.log('✅ Offline persistence enabled — অফলাইনে data add করা যাবে');
-  })
+  .then(() => console.log('✅ Offline persistence enabled'))
   .catch((err) => {
     if (err.code === 'failed-precondition') {
-      console.warn('⚠️ Multiple tabs open — persistence only in one tab');
+      console.warn('⚠️ Multiple tabs — persistence in first tab only');
     } else if (err.code === 'unimplemented') {
       console.warn('⚠️ Browser does not support offline persistence');
     } else {
-      console.warn('⚠️ Persistence error:', err.code, err.message);
+      console.warn('⚠️ Persistence error:', err.code);
     }
   });
