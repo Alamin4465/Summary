@@ -1,8 +1,7 @@
 // ============================================
-// proflie.js — সম্পূর্ণ সংশোধিত
+// proflie.js — সম্পূর্ণ (Cancel fix)
 // ============================================
 
-// Profile Section Styles (একবারই inject)
 if (!document.getElementById('profile-style')) {
   const profileStyle = document.createElement('style');
   profileStyle.id = 'profile-style';
@@ -26,19 +25,12 @@ if (!document.getElementById('profile-style')) {
   document.head.appendChild(profileStyle);
 }
 
-// ============================================
-// Utility — শুধু convertToBanglaDigits
-// (toBanglaNumber global dashboard.js-এ আছে, duplicate করা যাবে না)
-// ============================================
 function convertToBanglaDigits(input) {
   const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
   if (input === null || input === undefined) return '';
   return String(input).replace(/\d/g, d => banglaDigits[d]);
 }
 
-// ============================================
-// 🔧 User Name Update — HTML স্ট্রাকচার অক্ষুণ্ণ রাখা
-// ============================================
 function updateSidebarUserName(name) {
   const userNameDiv = document.getElementById("user-name");
   if (!userNameDiv) return;
@@ -52,9 +44,6 @@ function updateSidebarUserName(name) {
   `;
 }
 
-// ============================================
-// Load Profile Info
-// ============================================
 async function loadProfileInfo() {
   const content = document.getElementById("content");
   if (!content) return;
@@ -93,7 +82,6 @@ async function loadProfileInfo() {
       </div>
       <div id="message"></div>
       <button id="logout-button" class="logout-btn">লগআউট</button>
-
       <div class="change-password-section">
         <button id="togglePasswordFormBtn">🔐 পাসওয়ার্ড পরিবর্তন করুন</button>
         <div id="passwordForm" style="display: none;">
@@ -108,12 +96,8 @@ async function loadProfileInfo() {
 
   const user = firebase.auth().currentUser;
   const messageEl = document.getElementById("message");
-
   if (!user) {
-    if (messageEl) {
-      messageEl.innerText = "লগইন পাওয়া যায়নি! আবার লগইন করুন।";
-      messageEl.style.color = "red";
-    }
+    if (messageEl) { messageEl.innerText = "লগইন পাওয়া যায়নি! আবার লগইন করুন।"; messageEl.style.color = "red"; }
     return;
   }
 
@@ -123,71 +107,61 @@ async function loadProfileInfo() {
   const emailDisplay = document.getElementById("emailDisplay");
   const genderDisplay = document.getElementById("genderDisplay");
   const dobDisplay = document.getElementById("dobDisplay");
-
   const nameInput = document.getElementById("nameInput");
   const genderInput = document.getElementById("genderInput");
   const dobInput = document.getElementById("dobInput");
 
   try {
     const doc = await db.collection("users").doc(uid).get();
-
     if (doc.exists && doc.data() && doc.data().name) {
       const data = doc.data();
-      if (nameDisplay)  nameDisplay.innerText  = data.name || "—";
+      if (nameDisplay) nameDisplay.innerText = data.name || "—";
       if (emailDisplay) emailDisplay.innerText = data.email || user.email || "—";
       if (genderDisplay) genderDisplay.innerText = data.gender || "—";
-      if (dobDisplay)   dobDisplay.innerText   = data.dob
-        ? convertToBanglaDigits(data.dob)
-        : "—";
-
-      if (nameInput)   nameInput.value   = data.name || "";
+      if (dobDisplay) dobDisplay.innerText = data.dob ? convertToBanglaDigits(data.dob) : "—";
+      if (nameInput) nameInput.value = data.name || "";
       if (genderInput) genderInput.value = data.gender || "";
-      if (dobInput)    dobInput.value    = data.dob || "";
+      if (dobInput) dobInput.value = data.dob || "";
     } else {
-      if (nameDisplay)   nameDisplay.innerText   = "—";
-      if (emailDisplay)  emailDisplay.innerText  = user.email || "—";
+      if (nameDisplay) nameDisplay.innerText = "—";
+      if (emailDisplay) emailDisplay.innerText = user.email || "—";
       if (genderDisplay) genderDisplay.innerText = "—";
-      if (dobDisplay)    dobDisplay.innerText    = "—";
-
+      if (dobDisplay) dobDisplay.innerText = "—";
       await db.collection("users").doc(uid).set({
-        name: "",
-        email: user.email || "",
-        gender: "",
-        dob: "",
+        name: "", email: user.email || "", gender: "", dob: "",
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       }, { merge: true });
-
-      if (messageEl) {
-        messageEl.innerText = "নতুন প্রোফাইল তৈরি হয়েছে। এডিট করে তথ্য দিন।";
-        messageEl.style.color = "orange";
-      }
+      if (messageEl) { messageEl.innerText = "নতুন প্রোফাইল তৈরি হয়েছে। এডিট করে তথ্য দিন।"; messageEl.style.color = "orange"; }
     }
-
   } catch (error) {
     console.error("Firebase Error:", error);
-    if (nameDisplay)   nameDisplay.innerText   = "—";
-    if (emailDisplay)  emailDisplay.innerText  = user.email || "—";
+    if (nameDisplay) nameDisplay.innerText = "—";
+    if (emailDisplay) emailDisplay.innerText = user.email || "—";
     if (genderDisplay) genderDisplay.innerText = "—";
-    if (dobDisplay)    dobDisplay.innerText    = "—";
-    if (messageEl) {
-      messageEl.innerText = "লোডে সমস্যা: " + error.message;
-      messageEl.style.color = "red";
-    }
+    if (dobDisplay) dobDisplay.innerText = "—";
+    if (messageEl) { messageEl.innerText = "লোডে সমস্যা: " + error.message; messageEl.style.color = "red"; }
   }
 
-  // ============================================
-  // Edit / Save / Cancel
-  // ============================================
   const editBtn = document.getElementById("editBtn");
   const saveBtn = document.getElementById("saveBtn");
   const cancelBtn = document.getElementById("cancelBtn");
 
-  if (editBtn) {
-    editBtn.onclick = () => toggleEditMode(true);
-  }
+  if (editBtn) editBtn.onclick = () => toggleEditMode(true);
 
   if (cancelBtn) {
-    cancelBtn.onclick = () => toggleEditMode(false);
+    cancelBtn.onclick = async () => {
+      try {
+        const snap = await db.collection("users").doc(uid).get();
+        if (snap.exists) {
+          const d = snap.data() || {};
+          if (nameInput) nameInput.value = d.name || "";
+          if (genderInput) genderInput.value = d.gender || "";
+          if (dobInput) dobInput.value = d.dob || "";
+        }
+      } catch (e) { console.warn("Cancel reset failed:", e); }
+      if (messageEl) messageEl.innerText = "";
+      toggleEditMode(false);
+    };
   }
 
   if (saveBtn) {
@@ -195,41 +169,22 @@ async function loadProfileInfo() {
       const name = (nameInput?.value || "").trim();
       const gender = genderInput?.value || "";
       const dob = dobInput?.value || "";
-
       if (!name) {
-        if (messageEl) {
-          messageEl.innerText = "নাম অবশ্যই দিতে হবে!";
-          messageEl.style.color = "red";
-        }
+        if (messageEl) { messageEl.innerText = "নাম অবশ্যই দিতে হবে!"; messageEl.style.color = "red"; }
         return;
       }
-
       saveBtn.disabled = true;
       saveBtn.textContent = "সংরক্ষণ হচ্ছে...";
-
       try {
         await db.collection("users").doc(uid).update({ name, gender, dob });
-
-        if (messageEl) {
-          messageEl.innerText = "তথ্য সংরক্ষণ হয়েছে!";
-          messageEl.style.color = "lightgreen";
-        }
-
-        // 🔧 Sidebar user-name সঠিকভাবে update (HTML স্ট্রাকচার অক্ষুণ্ণ)
+        if (messageEl) { messageEl.innerText = "তথ্য সংরক্ষণ হয়েছে!"; messageEl.style.color = "lightgreen"; }
         if (name) updateSidebarUserName(name);
-
-        // Display update
-        if (nameDisplay)   nameDisplay.innerText   = name || "—";
+        if (nameDisplay) nameDisplay.innerText = name || "—";
         if (genderDisplay) genderDisplay.innerText = gender || "—";
-        if (dobDisplay)    dobDisplay.innerText    = dob ? convertToBanglaDigits(dob) : "—";
-
+        if (dobDisplay) dobDisplay.innerText = dob ? convertToBanglaDigits(dob) : "—";
         toggleEditMode(false);
-
       } catch (err) {
-        if (messageEl) {
-          messageEl.innerText = "সংরক্ষণে সমস্যা: " + err.message;
-          messageEl.style.color = "red";
-        }
+        if (messageEl) { messageEl.innerText = "সংরক্ষণে সমস্যা: " + err.message; messageEl.style.color = "red"; }
       } finally {
         saveBtn.disabled = false;
         saveBtn.textContent = "সংরক্ষণ করুন";
@@ -237,9 +192,6 @@ async function loadProfileInfo() {
     };
   }
 
-  // ============================================
-  // Logout
-  // ============================================
   const logoutBtn = document.getElementById("logout-button");
   if (logoutBtn) {
     logoutBtn.onclick = () => {
@@ -247,17 +199,11 @@ async function loadProfileInfo() {
       firebase.auth().signOut()
         .then(() => { window.location.href = "login.html"; })
         .catch(err => {
-          if (messageEl) {
-            messageEl.innerText = "লগআউটে সমস্যা: " + err.message;
-            messageEl.style.color = "red";
-          }
+          if (messageEl) { messageEl.innerText = "লগআউটে সমস্যা: " + err.message; messageEl.style.color = "red"; }
         });
     };
   }
 
-  // ============================================
-  // Password Change
-  // ============================================
   const togglePasswordFormBtn = document.getElementById("togglePasswordFormBtn");
   const passwordForm = document.getElementById("passwordForm");
   const passwordMessage = document.getElementById("passwordMessage");
@@ -275,18 +221,14 @@ async function loadProfileInfo() {
     changePasswordBtn.onclick = () => {
       const newPasswordInput = document.getElementById("newPassword");
       const newPassword = (newPasswordInput?.value || "").trim();
-
       if (!passwordMessage) return;
-
       if (newPassword.length < 6) {
         passwordMessage.style.color = "red";
         passwordMessage.innerText = "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে!";
         return;
       }
-
       changePasswordBtn.disabled = true;
       changePasswordBtn.textContent = "আপডেট হচ্ছে...";
-
       firebase.auth().currentUser.updatePassword(newPassword)
         .then(() => {
           passwordMessage.style.color = "lightgreen";
@@ -310,29 +252,24 @@ async function loadProfileInfo() {
   }
 }
 
-// ============================================
-// Toggle Edit Mode
-// ============================================
 function toggleEditMode(enable) {
-  const nameDisplay   = document.getElementById("nameDisplay");
-  const nameInput     = document.getElementById("nameInput");
+  const nameDisplay = document.getElementById("nameDisplay");
+  const nameInput = document.getElementById("nameInput");
   const genderDisplay = document.getElementById("genderDisplay");
-  const genderInput   = document.getElementById("genderInput");
-  const dobDisplay    = document.getElementById("dobDisplay");
-  const dobInput      = document.getElementById("dobInput");
-
-  const editBtn   = document.getElementById("editBtn");
-  const saveBtn   = document.getElementById("saveBtn");
+  const genderInput = document.getElementById("genderInput");
+  const dobDisplay = document.getElementById("dobDisplay");
+  const dobInput = document.getElementById("dobInput");
+  const editBtn = document.getElementById("editBtn");
+  const saveBtn = document.getElementById("saveBtn");
   const cancelBtn = document.getElementById("cancelBtn");
 
-  if (nameDisplay)   nameDisplay.style.display   = enable ? "none" : "block";
-  if (nameInput)     nameInput.style.display     = enable ? "block" : "none";
+  if (nameDisplay) nameDisplay.style.display = enable ? "none" : "block";
+  if (nameInput) nameInput.style.display = enable ? "block" : "none";
   if (genderDisplay) genderDisplay.style.display = enable ? "none" : "block";
-  if (genderInput)   genderInput.style.display   = enable ? "block" : "none";
-  if (dobDisplay)    dobDisplay.style.display    = enable ? "none" : "block";
-  if (dobInput)      dobInput.style.display      = enable ? "block" : "none";
-
-  if (editBtn)   editBtn.style.display   = enable ? "none" : "inline-block";
-  if (saveBtn)   saveBtn.style.display   = enable ? "inline-block" : "none";
+  if (genderInput) genderInput.style.display = enable ? "block" : "none";
+  if (dobDisplay) dobDisplay.style.display = enable ? "none" : "block";
+  if (dobInput) dobInput.style.display = enable ? "block" : "none";
+  if (editBtn) editBtn.style.display = enable ? "none" : "inline-block";
+  if (saveBtn) saveBtn.style.display = enable ? "inline-block" : "none";
   if (cancelBtn) cancelBtn.style.display = enable ? "inline-block" : "none";
 }
