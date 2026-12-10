@@ -4,17 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>লগইন / রেজিস্ট্রেশন</title>
-
   <link rel="stylesheet" href="login.css" />
-
-  <!-- 🔧 PWA manifest + theme -->
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#ABA0EB" />
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="আয়-ব্যয়">
   <link rel="apple-touch-icon" href="Image.png">
 
-  <!-- 🔧 Firebase v9.22.2 (index.html-এর সাথে match) -->
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
@@ -27,7 +23,6 @@
       <button type="button" onclick="showForm('register')">রেজিস্টার</button>
     </div>
 
-    <!-- Login Form -->
     <form id="loginForm" class="form active">
       <h2>লগইন করুন</h2>
       <input type="email" id="loginEmail" placeholder="ইমেইল" required />
@@ -37,7 +32,6 @@
       <p><a href="#" onclick="toggleResetSection(); return false;">পাসওয়ার্ড ভুলে গেছেন?</a></p>
     </form>
 
-    <!-- Register Form -->
     <form id="registerForm" class="form">
       <h2>রেজিস্ট্রেশন করুন</h2>
       <input type="text" id="regName" placeholder="নাম" required />
@@ -55,7 +49,6 @@
       <p id="registerMessage"></p>
     </form>
 
-    <!-- Password Reset Section -->
     <div id="resetSection" class="form" style="display:none;">
       <h2>পাসওয়ার্ড রিসেট করুন</h2>
       <input type="email" id="resetEmail" placeholder="ইমেইল" required />
@@ -67,20 +60,18 @@
 
   <script src="auth.js"></script>
 
-  <!-- 🔧 Already logged in → index.html redirect -->
   <script>
     firebase.auth().onAuthStateChanged(user => {
       if (user) window.location.href = 'index.html';
     });
   </script>
 
-  <!-- 🔧 Service Worker registration -->
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('sw.js')
-          .then(reg => console.log('✅ SW registered:', reg.scope))
-          .catch(err => console.warn('⚠️ SW registration failed:', err));
+          .then(reg => console.log('✅ SW:', reg.scope))
+          .catch(err => console.warn('⚠️ SW fail:', err));
       });
     }
   </script>
