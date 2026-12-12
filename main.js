@@ -1148,4 +1148,3 @@ function showUserName(user) {
         setName('অতিথি');
       });
   }
-}
