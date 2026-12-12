@@ -1,42 +1,34 @@
 // ============================================
-// main.js — সম্পূর্ণ (সব ফিক্স সহ)
-// (onSnapshot + milestone fields + midnight rerender
-//  + savings filter + top spending sidebar notice
-//  + broken quotes fix + double-click fix)
+// main.js — সম্পূর্ণ
+// (Rotation Unnecessary Notice + onSnapshot + সব ফিক্স)
 // ============================================
 //
-// সূচিপত্র:
-//  ১. গ্লোবাল ভেরিয়েবল + UNNECESSARY লিস্ট
-//  ২. অথ চেক ও ইনিশিয়ালাইজেশন
-//  ৩. নেভিগেশন ও সেকশন অ্যাক্টিভেশন
-//  ৪. সেটিংস পেজ
-//  ৫. ট্যাব ও টাইপ সুইচার
-//  ৬. ক্যাটাগরি ফাংশন
-//  ৭. ওয়ালেট ফাংশন
-//  ৮. সেভিংস সেটিংস
-//  ৯. আজকের সঞ্চয় চেক + transfer (milestone fields সহ)
-// ১০. Expense Listener (onSnapshot) + midnight rerender
-// ১১. Expense Alert রেন্ডার
-// ১২. Top Spending Sidebar Notice
-// ১৩. ইউটিলিটি
+// ⚠️ গুরুত্বপূর্ণ: ROTATION_SHOW_ALL = true দেওয়া আছে
+//    → সব ক্যাটেগরি rotation-এ আসবে (প্রথমে টেস্ট করার জন্য)
+//    → কাজ করলে false করে দিন (শুধু অপ্রয়োজনীয় দেখাবে)
 // ============================================
 
-
 // ============================================
-// ১. গ্লোবাল ভেরিয়েবল + UNNECESSARY লিস্ট
+// সেকশন ১: গ্লোবাল ভেরিয়েবল + UNNECESSARY লিস্ট
 // ============================================
 let currentUser = null;
 let currentManageType = 'income';
 let savingsSettingsLoadedFor = null;
 
-// 🆕 একমাত্র listener
 let expenseUnsubscribe = null;
-
-// 🆕 সর্বশেষ expenses cache — midnight re-render-এর জন্য
 let latestExpenses = [];
 
-// 🆕 এক UNNECESSARY লিস্ট — exact match
-// ⚠️ আপনার Firestore-এর আসল ক্যাটেগরির নাম এখানে বসান।
+// Rotation state
+let unnecessaryRotationIndex = 0;
+let unnecessaryRotationTimer = null;
+let currentUnnecessaryStats = [];
+
+// ⚙️ Rotation Settings
+const ROTATION_INTERVAL_MS = 5000;   // ৫ সেকেন্ড
+const ROTATION_SHOW_ALL = true;      // ✅ true = সব ক্যাটেগরি (টেস্ট); false = শুধু অপ্রয়োজনীয়
+const ROTATION_DEBUG = true;         // ✅ Console-এ debug log
+
+// ⚠️ এখানে আপনার Firestore-এর অপ্রয়োজনীয় ক্যাটেগরির নাম বসান
 // Console-এ দেখতে:  await listMyExpenseCategories()
 const UNNECESSARY_CATEGORIES = [
   'খাওয়া',
@@ -76,7 +68,7 @@ window.currentWalletList = [];
 
 
 // ============================================
-// ২. অথ চেক ও ইনিশিয়ালাইজেশন
+// সেকশন ২: অথ চেক ও ইনিশিয়ালাইজেশন
 // ============================================
 firebase.auth().onAuthStateChanged(user => {
   if (!user) {
@@ -105,7 +97,7 @@ firebase.auth().onAuthStateChanged(user => {
 
 
 // ============================================
-// ৩. নেভিগেশন ও সেকশন অ্যাক্টিভেশন
+// সেকশন ৩: নেভিগেশন ও সেকশন অ্যাক্টিভেশন
 // ============================================
 document.addEventListener('DOMContentLoaded', function () {
   const cards = document.querySelectorAll('.summary-card');
@@ -174,7 +166,7 @@ function activate(button, sectionName) {
 
 
 // ============================================
-// ৪. সেটিংস পেজ
+// সেকশন ৪: সেটিংস পেজ
 // ============================================
 function loadSettingsPage() {
   const content = document.getElementById('content');
@@ -232,7 +224,7 @@ function loadSettingsPage() {
 
 
 // ============================================
-// ৫. ট্যাব ও টাইপ সুইচার
+// সেকশন ৫: ট্যাব ও টাইপ সুইচার
 // ============================================
 window.showSettingsTab = function (type) {
   const catBtn = document.getElementById('tab-btn-category');
@@ -264,7 +256,7 @@ window.setCategoryType = function (type) {
 
 
 // ============================================
-// ৬. ক্যাটাগরি ফাংশন
+// সেকশন ৬: ক্যাটাগরি ফাংশন
 // ============================================
 async function loadCategoriesToSelect() {
   const container = document.getElementById('categoryListContainer');
@@ -373,7 +365,7 @@ async function deleteCategory(id) {
 
 
 // ============================================
-// ৭. ওয়ালেট ফাংশন
+// সেকশন ৭: ওয়ালেট ফাংশন
 // ============================================
 async function loadWalletsToSelect() {
   const container = document.getElementById('walletListContainer');
@@ -492,7 +484,7 @@ async function deleteWallet(id) {
 
 
 // ============================================
-// ৮. সেভিংস সেটিংস
+// সেকশন ৮: সেভিংস সেটিংস
 // ============================================
 async function loadSavingsSettings(uid) {
   const toggle = document.getElementById('savings-toggle');
@@ -559,10 +551,7 @@ function updateSavingsUI(isEnabled, uid) {
 
 
 // ============================================
-// ৯. আজকের সঞ্চয় চেক + transfer
-// ✅ milestoneCount/prevMilestone save
-// ✅ type: 'transfer' (double-count ফিক্স)
-// ✅ transferBtn.disabled আগে
+// সেকশন ৯: আজকের সঞ্চয় চেক + transfer
 // ============================================
 async function checkTodaySavingFromTransactions(uid) {
   const now = new Date();
@@ -645,13 +634,11 @@ async function checkTodaySavingFromTransactions(uid) {
       const transferBtn = document.getElementById('transferSavingsBtn');
       if (transferBtn) {
         transferBtn.addEventListener('click', async () => {
-          // ✅ Double-click ফিক্স
           if (transferBtn.disabled) return;
 
           const walletId = walletSelect.value;
           if (!walletId) return alert('ওয়ালেট নির্বাচন করুন!');
 
-          // ✅ আগে disable, তারপর await
           transferBtn.disabled = true;
           transferBtn.textContent = 'ট্রান্সফার হচ্ছে...';
 
@@ -664,7 +651,6 @@ async function checkTodaySavingFromTransactions(uid) {
             const db = firebase.firestore();
             const batch = db.batch();
 
-            // ✅ type: 'transfer' — dashboard-এ double count হবে না
             const transRef = transactionsRef.doc();
             batch.set(transRef, {
               type: 'transfer',
@@ -676,11 +662,8 @@ async function checkTodaySavingFromTransactions(uid) {
               fromWalletName: 'সঞ্চয় পুল',
               toWalletName: selectedWalletName,
               walletId: walletId,
-
-              // ✅ milestone fields — delete-এ restore করার জন্য
               milestoneCount: nextTransferMilestone,
               prevMilestone: lastTransferredCount,
-
               createdAt: new Date().toISOString(),
               timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
@@ -731,10 +714,7 @@ async function checkTodaySavingFromTransactions(uid) {
 
 
 // ============================================
-// ১০. Expense Listener (onSnapshot)
-// ✅ একমাত্র listener — সব expense এখান থেকে
-// ✅ Initial load: N reads, তারপর: 1 read per change
-// ✅ Cache + midnight rerender (read ছাড়াই)
+// সেকশন ১০: Expense Listener (onSnapshot)
 // ============================================
 function startExpenseListener(uid) {
   if (!uid) return;
@@ -756,10 +736,8 @@ function startExpenseListener(uid) {
           ...d.data()
         }));
 
-        // ✅ Cache
         latestExpenses = expenses;
 
-        // দুটো ফিচার একই data-তে চালাই
         renderExpenseAlert(expenses);
         renderTopSpendingNotice(expenses);
       },
@@ -771,7 +749,6 @@ function startExpenseListener(uid) {
       }
     );
 
-  // ✅ Cache দিয়ে প্রতি ২মিন re-render (read নেই, midnight ঠিক হবে)
   if (!window._expenseRerenderTimer) {
     window._expenseRerenderTimer = setInterval(() => {
       if (document.hidden) return;
@@ -780,7 +757,6 @@ function startExpenseListener(uid) {
     }, 2 * 60 * 1000);
   }
 
-  // ✅ ট্যাবে ফিরে এলে সাথে সাথে re-render
   if (!window._expenseVisibilityBound) {
     window._expenseVisibilityBound = true;
     document.addEventListener('visibilitychange', () => {
@@ -794,7 +770,7 @@ function startExpenseListener(uid) {
 
 
 // ============================================
-// ১১. Expense Alert রেন্ডার (গত ৭ দিনের তুলনা)
+// সেকশন ১১: Expense Alert (৭ দিনের গড়)
 // ============================================
 function renderExpenseAlert(expenses) {
   if (!Array.isArray(expenses)) expenses = [];
@@ -852,15 +828,24 @@ function renderExpenseAlert(expenses) {
 
 
 // ============================================
-// ১২. Top Spending Sidebar Notice
-// ✅ 'সঞ্চয়' বাদ — savings খরচ নয়
+// সেকশন ১২: Rotation-based Unnecessary Notice
 // ============================================
+function toDateStrLocal(date) {
+  const y = date.getFullYear();
+  const m = (date.getMonth() + 1).toString().padStart(2, '0');
+  const d = date.getDate().toString().padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function ensureTopSpendingWidget() {
   let container = document.getElementById('top-spending-sidebar-notice');
   if (container) return container;
 
   const sidebar = document.getElementById('sidebar');
-  if (!sidebar) return null;
+  if (!sidebar) {
+    if (ROTATION_DEBUG) console.error('❌ Sidebar element পাওয়া যায়নি!');
+    return null;
+  }
 
   container = document.createElement('div');
   container.id = 'top-spending-sidebar-notice';
@@ -873,6 +858,7 @@ function ensureTopSpendingWidget() {
     sidebar.appendChild(container);
   }
 
+  if (ROTATION_DEBUG) console.log('✅ Notice container তৈরি হয়েছে');
   return container;
 }
 
@@ -880,100 +866,198 @@ function renderTopSpendingNotice(expenses) {
   if (!Array.isArray(expenses)) expenses = [];
 
   const now = new Date();
-  const monthStart = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-01`;
-  const monthEnd = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-31`;
+  const todayStr = toDateStrLocal(now);
 
-  const categoryTotals = {};
-  let monthTotal = 0;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayStr = toDateStrLocal(yesterday);
+
+  const todayTotals = {};
+  const yesterdayTotals = {};
+
+  if (ROTATION_DEBUG) {
+    console.log('');
+    console.log('🔍 [Rotation Debug]');
+    console.log('  Total expenses:', expenses.length);
+    console.log('  Today:', todayStr);
+    console.log('  Yesterday:', yesterdayStr);
+    console.log('  Unnecessary list size:', UNNECESSARY_CATEGORIES.length);
+    console.log('  Show ALL mode:', ROTATION_SHOW_ALL);
+  }
 
   expenses.forEach(d => {
-    // ✅ 'সঞ্চয়' বাদ — জমানো, খরচ নয়
-    if (d.category === 'সঞ্চয়') return;
+    const cat = (d.category || '').trim();
+    if (!cat) return;
+
+    const isUnnecessary = isUnnecessaryCategory(cat);
+    if (!isUnnecessary && !ROTATION_SHOW_ALL) return;
 
     const date = d.date;
-    if (!date || date < monthStart || date > monthEnd) return;
-
-    const cat = (d.category || 'অন্যান্য').trim();
     const amount = Number(d.amount) || 0;
-    categoryTotals[cat] = (categoryTotals[cat] || 0) + amount;
-    monthTotal += amount;
+
+    if (date === todayStr) {
+      todayTotals[cat] = (todayTotals[cat] || 0) + amount;
+    } else if (date === yesterdayStr) {
+      yesterdayTotals[cat] = (yesterdayTotals[cat] || 0) + amount;
+    }
   });
 
-  const sorted = Object.entries(categoryTotals)
-    .map(([name, amount]) => ({ name, amount }))
-    .sort((a, b) => b.amount - a.amount);
+  if (ROTATION_DEBUG) {
+    console.log('  Today categories:', todayTotals);
+    console.log('  Yesterday categories:', yesterdayTotals);
+  }
+
+  const allCats = new Set([...Object.keys(todayTotals), ...Object.keys(yesterdayTotals)]);
+
+  currentUnnecessaryStats = Array.from(allCats)
+    .map(cat => ({
+      cat,
+      today: todayTotals[cat] || 0,
+      yesterday: yesterdayTotals[cat] || 0,
+      diff: (todayTotals[cat] || 0) - (yesterdayTotals[cat] || 0),
+      isUnnecessary: isUnnecessaryCategory(cat)
+    }))
+    .filter(s => s.today > 0 || s.yesterday > 0)
+    .sort((a, b) => {
+      if (!ROTATION_SHOW_ALL && a.isUnnecessary !== b.isUnnecessary) {
+        return a.isUnnecessary ? -1 : 1;
+      }
+      if (b.diff !== a.diff) return b.diff - a.diff;
+      return b.today - a.today;
+    });
+
+  if (ROTATION_DEBUG) {
+    console.log('  Final stats count:', currentUnnecessaryStats.length);
+    if (currentUnnecessaryStats.length > 0) {
+      console.log('  Categories:', currentUnnecessaryStats.map(s => s.cat));
+    }
+  }
 
   const container = ensureTopSpendingWidget();
   if (!container) return;
 
-  if (sorted.length === 0) {
-    container.style.display = 'none';
-    container.innerHTML = '';
+  if (currentUnnecessaryStats.length === 0) {
+    stopUnnecessaryRotation();
+    container.style.display = 'block';
+    container.innerHTML = `
+      <div style="
+        background: rgba(255,255,255,0.06);
+        border-left: 3px solid #64748b;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        color: #94a3b8;
+        font-family: 'SolaimanLipi', sans-serif;
+        font-size: 12px;
+        line-height: 1.5;
+        text-align: center;
+      ">
+        ℹ️ আজ বা গতকাল<br>
+        <strong style="color:#fff;">কোনো খরচ পাওয়া যায়নি</strong>
+        <div style="font-size:10px; opacity:0.7; margin-top:6px;">
+          আজ ও গতকালে কোনো expense এন্ট্রি নেই
+        </div>
+      </div>
+    `;
     return;
   }
 
-  const topCat = sorted[0];
-  const top3 = sorted.slice(0, 3);
+  unnecessaryRotationIndex = 0;
+  showUnnecessaryCategoryAt(0);
+  startUnnecessaryRotation();
+}
 
-  const unnecessaryTotal = sorted
-    .filter(c => isUnnecessaryCategory(c.name))
-    .reduce((s, c) => s + c.amount, 0);
-  const unnecessaryPct = monthTotal > 0
-    ? Math.round((unnecessaryTotal / monthTotal) * 100)
-    : 0;
+function startUnnecessaryRotation() {
+  stopUnnecessaryRotation();
+  if (currentUnnecessaryStats.length <= 1) return;
 
-  const isBad = isUnnecessaryCategory(topCat.name);
-  const color = isBad ? '#ef4444' : '#10b981';
-  const emoji = isBad ? '🔴' : '🟢';
+  unnecessaryRotationTimer = setInterval(() => {
+    if (document.hidden) return;
+    unnecessaryRotationIndex = (unnecessaryRotationIndex + 1) % currentUnnecessaryStats.length;
+    showUnnecessaryCategoryAt(unnecessaryRotationIndex);
+  }, ROTATION_INTERVAL_MS);
+}
 
-  let miniList = '';
-  if (top3.length > 1) {
-    miniList = top3.slice(1, 3).map(c => {
-      const cBad = isUnnecessaryCategory(c.name);
-      return `<div style="display:flex; justify-content:space-between; font-size:11px; margin-top:4px; color:#cbd5e1;">
-        <span>${cBad ? '🔴' : '🟢'} ${escapeHtml(c.name)}</span>
-        <span style="color:${cBad ? '#ef4444' : '#10b981'}; font-weight:600;">${convertToBanglaNumber(Math.round(c.amount))}৳</span>
-      </div>`;
-    }).join('');
+function stopUnnecessaryRotation() {
+  if (unnecessaryRotationTimer) {
+    clearInterval(unnecessaryRotationTimer);
+    unnecessaryRotationTimer = null;
+  }
+}
+
+function showUnnecessaryCategoryAt(index) {
+  const container = ensureTopSpendingWidget();
+  if (!container || currentUnnecessaryStats.length === 0) return;
+
+  const stat = currentUnnecessaryStats[index % currentUnnecessaryStats.length];
+  const { cat, today, yesterday, diff, isUnnecessary } = stat;
+
+  let trendColor, trendIcon, trendText;
+  if (diff > 0.5) {
+    trendColor = '#ef4444'; trendIcon = '↑';
+    trendText = `${convertToBanglaNumber(Math.round(diff))}৳ বেশি`;
+  } else if (diff < -0.5) {
+    trendColor = '#10b981'; trendIcon = '↓';
+    trendText = `${convertToBanglaNumber(Math.round(Math.abs(diff)))}৳ কম`;
+  } else {
+    trendColor = '#94a3b8'; trendIcon = '=';
+    trendText = 'আগের মতোই';
   }
 
+  const borderColor = isUnnecessary ? '#ef4444' : '#10b981';
+  const badge = isUnnecessary ? '🔴' : '🟢';
+  const label = isUnnecessary ? 'অপ্রয়োজনীয়' : 'প্রয়োজনীয়';
+
   container.style.display = 'block';
+  container.style.opacity = '1';
+
   container.innerHTML = `
     <div style="
       background: rgba(255, 255, 255, 0.08);
-      border-left: 3px solid ${color};
+      border-left: 3px solid ${borderColor};
       border-radius: 10px;
-      padding: 10px 12px;
+      padding: 12px 14px;
       margin-bottom: 10px;
       color: white;
       font-family: 'SolaimanLipi', sans-serif;
     ">
-      <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-        <span style="font-size:16px;">${emoji}</span>
+      <div style="display:flex; align-items:center; gap:6px; margin-bottom:8px;">
+        <span style="font-size:16px;">${badge}</span>
         <div style="flex:1;">
-          <div style="font-size:12px; font-weight:700;">সবচেয়ে বেশি খরচ</div>
-          <div style="font-size:10px; opacity:0.7;">এই মাসে: ${convertToBanglaNumber(Math.round(monthTotal))}৳</div>
+          <div style="font-size:12px; font-weight:700;">${label} খরচ</div>
+          <div style="font-size:9px; opacity:0.6;">
+            ${convertToBanglaNumber(index + 1)} / ${convertToBanglaNumber(currentUnnecessaryStats.length)}
+          </div>
         </div>
       </div>
-      <div style="font-size:13px; font-weight:800; color:${color}; margin-bottom:4px;">
-        ${escapeHtml(topCat.name)} — ${convertToBanglaNumber(Math.round(topCat.amount))}৳
+
+      <div style="font-size:15px; font-weight:800; color:#ffffff; margin-bottom:10px; word-break:break-word;">
+        ${escapeHtml(cat)}
       </div>
-      <div style="font-size:10px; color:#9ca3af;">
-        ${isBad ? 'অপ্রয়োজনীয়' : 'প্রয়োজনীয়'} · ${convertToBanglaNumber(unnecessaryPct)}% অপ্রয়োজনীয়
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; padding:6px 10px; background:rgba(239,68,68,0.15); border-radius:6px;">
+        <span style="font-size:11px; opacity:0.9;">আজ</span>
+        <span style="font-size:13px; font-weight:800; color:#f87171;">৳ ${convertToBanglaNumber(Math.round(today))}</span>
       </div>
-      ${miniList ? `<div style="margin-top:6px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.1);">${miniList}</div>` : ''}
-      ${unnecessaryPct >= 40 ? `
-        <div style="margin-top:6px; padding:4px 6px; background:rgba(239,68,68,0.15); border-radius:5px; font-size:10px; color:#fca5a5;">
-          💡 ${convertToBanglaNumber(unnecessaryPct)}% খরচ অপ্রয়োজনীয়
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding:6px 10px; background:rgba(255,255,255,0.05); border-radius:6px;">
+        <span style="font-size:11px; opacity:0.9;">গতকাল</span>
+        <span style="font-size:13px; font-weight:800; color:#94a3b8;">৳ ${convertToBanglaNumber(Math.round(yesterday))}</span>
+      </div>
+
+      <div style="padding:8px 10px; background:${trendColor}20; border:1px solid ${trendColor}50; border-radius:6px; text-align:center;">
+        <div style="font-size:10px; opacity:0.8; margin-bottom:2px;">গতকালের চেয়ে</div>
+        <div style="font-size:14px; font-weight:800; color:${trendColor};">
+          ${trendIcon} ${trendText}
         </div>
-      ` : ''}
+      </div>
     </div>
   `;
 }
 
 
 // ============================================
-// ১৩. ইউটিলিটি
+// সেকশন ১৩: ইউটিলিটি
 // ============================================
 window.listMyExpenseCategories = async function () {
   const uid = currentUser?.uid;
