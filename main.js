@@ -1,46 +1,46 @@
 // ============================================
-// main.js — সম্পূর্ণ (সাইডবার চার্ট ছাড়া + A ফিক্স)
+// main.js — সম্পূর্ণ
+// (সঞ্চয় ট্রান্সফার ফিক্স + XSS escape + খরচ অ্যালার্ট interval ফিক্স)
+// ============================================
+//
+// সূচিপত্র (Sections):
+//  ১. গ্লোবাল ভেরিয়েবল
+//  ২. অথ চেক ও ইনিশিয়ালাইজেশন
+//  ৩. নেভিগেশন ও সেকশন অ্যাক্টিভেশন
+//  ৪. সেটিংস পেজ
+//  ৫. ট্যাব ও টাইপ সুইচার
+//  ৬. ক্যাটাগরি ফাংশন (যোগ, এডিট, ডিলিট)
+//  ৭. ওয়ালেট ফাংশন (যোগ, এডিট, ডিলিট)
+//  ৮. সেভিংস সেটিংস (চালু/বন্ধ)
+//  ৯. আজকের সঞ্চয় চেক ও ওয়ালেটে ট্রান্সফার (১০০ দিন পূর্ণ হলে)
+// ১০. দৈনিক অপ্রয়োজনীয় খরচের সতর্কবার্তা
+// ১১. ইউটিলিটি ফাংশন (escapeHtml সহ)
 // ============================================
 
+
 // ============================================
-// 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
+// ১. গ্লোবাল ভেরিয়েবল
 // ============================================
 let currentUser = null;
 let currentManageType = 'income';
 let savingsSettingsLoadedFor = null;
+let expenseAlertTimer = null; // 🆕 খরচ অ্যালার্টের interval (একটাই চলবে)
 window.currentCategoryList = [];
 window.currentWalletList = [];
 
 
 // ============================================
-// 📌 সেকশন ০২: XSS এস্কেপ হেল্পার
-// ============================================
-function escapeHtmlMain(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-
-// ============================================
-// 📌 সেকশন ০৩: AUTH STATE LISTENER
-// --------------------------------------------
-// লগইন হলে:
-// - ড্যাশবোর্ড লোড
-// - ইউজারনেম দেখাও
-// - savings settings লোড
-// - প্রতি মিনিটে expense alert চেক
+// ২. অথ চেক ও ইনিশিয়ালাইজেশন
 // ============================================
 firebase.auth().onAuthStateChanged(user => {
+  // লগইন না থাকলে লগইন পেজে পাঠানো
   if (!user) {
     window.location.href = "login.html";
     return;
   }
   currentUser = user;
 
+  // ড্যাশবোর্ড চালু করা (DOM রেডি হলে)
   const initDashboard = () => {
     const dashBtn = document.getElementById('nav-dashboard');
     if (dashBtn && typeof activate === 'function') {
@@ -56,19 +56,46 @@ firebase.auth().onAuthStateChanged(user => {
 
   showUserName(user);
   loadSavingsSettings(user.uid);
-
-  // দৈনিক অপ্রয়োজনীয় খরচের সতর্কবার্তা (শুধু সাইডবারে ছোট alert)
-  checkMonthlyExpenseAlert(user.uid);
-  setInterval(() => {
-    checkMonthlyExpenseAlert(user.uid);
-  }, 60000);
+  startExpenseAlert(user.uid);
 });
 
+// 🆕 খরচ অ্যালার্ট শুরু (প্রতি ১০ মিনিটে + ট্যাবে ফিরলে)
+function startExpenseAlert(uid) {
+  // আগের interval থাকলে বন্ধ (একাধিক interval জমা হওয়া ঠেকাতে)
+  if (expenseAlertTimer) {
+    clearInterval(expenseAlertTimer);
+    expenseAlertTimer = null;
+  }
+
+  // প্রথমবার সাথে সাথে চেক
+  checkMonthlyExpenseAlert(uid);
+
+  // প্রতি ২ মিনিটে চেক (১ থেকে ৫ এর মধ্যে যেকোনো সংখ্যা দিতে পারেন)
+  const EXPENSE_ALERT_INTERVAL_MIN = 2;
+
+  expenseAlertTimer = setInterval(() => {
+    // ট্যাব লুকানো থাকলে চেক করব না
+    if (document.hidden) return;
+    checkMonthlyExpenseAlert(uid);
+  }, EXPENSE_ALERT_INTERVAL_MIN * 60 * 1000);
+
+  // ট্যাব/অ্যাপে ফিরে এলে একবার চেক
+  if (!window._expenseAlertVisibilityBound) {
+    window._expenseAlertVisibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && currentUser) {
+        checkMonthlyExpenseAlert(currentUser.uid);
+      }
+    });
+  }
+}
+
 
 // ============================================
-// 📌 সেকশন ০৪: DOM READY — নেভিগেশন + এনিমেশন
+// ৩. নেভিগেশন ও সেকশন অ্যাক্টিভেশন
 // ============================================
 document.addEventListener('DOMContentLoaded', function () {
+  // সামারি কার্ডের এন্ট্রি অ্যানিমেশন
   const cards = document.querySelectorAll('.summary-card');
   cards.forEach((card, index) => {
     setTimeout(() => {
@@ -77,12 +104,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }, 300 * index);
   });
 
+  // সাইডবার মেনু বাটন → সেকশনের নাম
   const navMap = {
     'nav-dashboard': 'ড্যাশবোর্ড',
-    'nav-forms':     'ফর্মস',
-    'nav-submit':    'ট্রানজেকশন',
-    'nav-filter':    'ফিল্টার',
-    'nav-settings':  'সেটিংস'
+    'nav-forms': 'ফর্মস',
+    'nav-submit': 'ট্রানজেকশন',
+    'nav-filter': 'ফিল্টার',
+    'nav-settings': 'সেটিংস'
   };
   Object.keys(navMap).forEach(id => {
     const btn = document.getElementById(id);
@@ -93,6 +121,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
+  // প্রোফাইল কার্ডে ক্লিক করলে প্রোফাইল পেজ
   document.getElementById('user-name')?.addEventListener('click', () => {
     document.querySelectorAll('.menu-button').forEach(btn => btn.classList.remove('active'));
     const content = document.getElementById('content');
@@ -101,10 +130,7 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 
-
-// ============================================
-// 📌 সেকশন ০৫: SECTION ACTIVATION (রাউটার)
-// ============================================
+// সেকশন অ্যাক্টিভেট করা (কোন বাটনে ক্লিক হলে কোন পেজ লোড হবে)
 function activate(button, sectionName) {
   document.querySelectorAll('.menu-button').forEach(btn => btn.classList.remove('active'));
   if (button) button.classList.add('active');
@@ -139,7 +165,7 @@ function activate(button, sectionName) {
 
 
 // ============================================
-// 📌 সেকশন ০৬: SETTINGS PAGE
+// ৪. সেটিংস পেজ (বাটন ভিত্তিক)
 // ============================================
 function loadSettingsPage() {
   const content = document.getElementById('content');
@@ -195,7 +221,13 @@ function loadSettingsPage() {
   loadWalletsToSelect();
 }
 
-window.showSettingsTab = function(type) {
+
+// ============================================
+// ৫. ট্যাব ও টাইপ সুইচার
+// ============================================
+
+// সেটিংসে ক্যাটাগরি / ওয়ালেট ট্যাব বদল
+window.showSettingsTab = function (type) {
   const catBtn = document.getElementById('tab-btn-category');
   const walBtn = document.getElementById('tab-btn-wallet');
   const catArea = document.getElementById('manage-category-area');
@@ -214,10 +246,7 @@ window.showSettingsTab = function(type) {
   }
 };
 
-
-// ============================================
-// 📌 সেকশন ০৭: ক্যাটেগরি টাইপ সুইচার
-// ============================================
+// ক্যাটাগরির টাইপ (আয় / ব্যয়) বদল
 window.setCategoryType = function (type) {
   currentManageType = type;
   const btnIncome = document.getElementById('btn-cat-income');
@@ -229,8 +258,10 @@ window.setCategoryType = function (type) {
 
 
 // ============================================
-// 📌 সেকশন ০৮: ক্যাটেগরি CRUD
+// ৬. ক্যাটাগরি ফাংশন (যোগ, এডিট, ডিলিট)
 // ============================================
+
+// ক্যাটাগরি লিস্ট লোড
 async function loadCategoriesToSelect() {
   const container = document.getElementById('categoryListContainer');
   if (!container || !currentUser) return;
@@ -256,11 +287,12 @@ async function loadCategoriesToSelect() {
     window.currentCategoryList.forEach(cat => {
       const div = document.createElement('div');
       div.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px;";
+      // 🆕 XSS escape: নাম ও id দুটোই escape করা
       div.innerHTML = `
-        <span style="color: white; font-size: 16px;">${escapeHtmlMain(cat.name)}</span>
+        <span style="color: white; font-size: 16px;">${escapeHtml(cat.name)}</span>
         <div style="display: flex; gap: 8px;">
-          <button onclick="editCategory('${cat.id}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
-          <button onclick="deleteCategory('${cat.id}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
+          <button onclick="editCategory('${escapeHtml(cat.id)}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
+          <button onclick="deleteCategory('${escapeHtml(cat.id)}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
         </div>
       `;
       container.appendChild(div);
@@ -271,6 +303,7 @@ async function loadCategoriesToSelect() {
   }
 }
 
+// নতুন ক্যাটাগরি যোগ
 async function addNewCategory() {
   if (!currentUser) return;
   const input = document.getElementById('newCategoryInput');
@@ -279,6 +312,7 @@ async function addNewCategory() {
   if (!name) return alert('ক্যাটাগরির নাম দিন!');
 
   try {
+    // একই নামে আগে থেকে আছে কিনা চেক
     const existing = await firebase.firestore()
       .collection("users").doc(currentUser.uid)
       .collection("categories")
@@ -310,6 +344,7 @@ async function addNewCategory() {
   }
 }
 
+// ক্যাটাগরি এডিট
 async function editCategory(id) {
   const cat = window.currentCategoryList.find(c => c.id === id);
   if (!cat) return;
@@ -325,6 +360,7 @@ async function editCategory(id) {
   }
 }
 
+// ক্যাটাগরি ডিলিট
 async function deleteCategory(id) {
   if (!confirm('আপনি কি নিশ্চিতভাবে এই ক্যাটাগরিটি ডিলিট করতে চান?')) return;
   try {
@@ -338,8 +374,10 @@ async function deleteCategory(id) {
 
 
 // ============================================
-// 📌 সেকশন ০৯: ওয়ালেট CRUD
+// ৭. ওয়ালেট ফাংশন (যোগ, এডিট, ডিলিট)
 // ============================================
+
+// ওয়ালেট লিস্ট লোড
 async function loadWalletsToSelect() {
   const container = document.getElementById('walletListContainer');
   if (!container || !currentUser) return;
@@ -364,17 +402,16 @@ async function loadWalletsToSelect() {
     window.currentWalletList.forEach(wallet => {
       const div = document.createElement('div');
       div.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px;";
-      const accText = wallet.accountNo
-        ? `অ্যাকাউন্ট: ${escapeHtmlMain(wallet.accountNo)}`
-        : 'অ্যাকাউন্ট নম্বর নেই';
+      // 🆕 XSS escape: নাম, অ্যাকাউন্ট নম্বর ও id escape করা
+      const accText = wallet.accountNo ? `অ্যাকাউন্ট: ${escapeHtml(wallet.accountNo)}` : 'অ্যাকাউন্ট নম্বর নেই';
       div.innerHTML = `
         <div style="display: flex; flex-direction: column; color: white;">
-          <span style="font-size: 16px; font-weight: bold;">${escapeHtmlMain(wallet.name)}</span>
+          <span style="font-size: 16px; font-weight: bold;">${escapeHtml(wallet.name)}</span>
           <span style="font-size: 12px; color: #ccc;">${accText}</span>
         </div>
         <div style="display: flex; gap: 8px;">
-          <button onclick="editWallet('${wallet.id}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
-          <button onclick="deleteWallet('${wallet.id}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
+          <button onclick="editWallet('${escapeHtml(wallet.id)}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
+          <button onclick="deleteWallet('${escapeHtml(wallet.id)}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
         </div>
       `;
       container.appendChild(div);
@@ -385,6 +422,7 @@ async function loadWalletsToSelect() {
   }
 }
 
+// নতুন ওয়ালেট যোগ
 async function addNewWallet() {
   if (!currentUser) return;
   const nameInput = document.getElementById('newWalletInput');
@@ -396,6 +434,7 @@ async function addNewWallet() {
   if (!name) return alert('ওয়ালেটের নাম দিন!');
 
   try {
+    // একই নামে আগে থেকে আছে কিনা চেক
     const existing = await firebase.firestore()
       .collection("users").doc(currentUser.uid)
       .collection("wallets")
@@ -427,6 +466,7 @@ async function addNewWallet() {
   }
 }
 
+// ওয়ালেট এডিট (নাম ও অ্যাকাউন্ট নম্বর)
 async function editWallet(id) {
   const wallet = window.currentWalletList.find(w => w.id === id);
   if (!wallet) return;
@@ -446,6 +486,7 @@ async function editWallet(id) {
   }
 }
 
+// ওয়ালেট ডিলিট
 async function deleteWallet(id) {
   if (!confirm('আপনি কি নিশ্চিতভাবে এই ওয়ালেটটি ডিলিট করতে চান?')) return;
   try {
@@ -459,17 +500,19 @@ async function deleteWallet(id) {
 
 
 // ============================================
-// 📌 সেকশন ১০: সেভিংস সেটিংস
+// ৮. সেভিংস সেটিংস (চালু / বন্ধ)
 // ============================================
 async function loadSavingsSettings(uid) {
   const toggle = document.getElementById('savings-toggle');
   if (!toggle) return;
 
+  // একই ইউজারের জন্য বারবার লোড হওয়া ঠেকানো
   if (savingsSettingsLoadedFor === uid) return;
   savingsSettingsLoadedFor = uid;
 
   let isSavingsEnabled = true;
 
+  // ডেটাবেস থেকে সেভিংস চালু আছে কিনা পড়া
   try {
     const userDoc = await firebase.firestore().collection('users').doc(uid).get();
     const data = (userDoc.exists && userDoc.data()) || {};
@@ -488,6 +531,7 @@ async function loadSavingsSettings(uid) {
     console.error('updateSavingsUI error:', uiErr);
   }
 
+  // টগল বদলালে ডেটাবেসে সেভ
   toggle.onchange = async (e) => {
     const newStatus = e.target.checked;
     try {
@@ -505,10 +549,10 @@ async function loadSavingsSettings(uid) {
   };
 }
 
+// সেভিংস চালু/বন্ধ অনুযায়ী সাইডবারের UI আপডেট
 function updateSavingsUI(isEnabled, uid) {
   const statusDiv = document.getElementById('today-saving-status');
   const markBtn = document.getElementById('mark-saving-btn');
-  if (markBtn) markBtn.style.display = 'none';
 
   if (isEnabled) {
     if (statusDiv) statusDiv.style.display = 'block';
@@ -521,133 +565,33 @@ function updateSavingsUI(isEnabled, uid) {
     }
   } else {
     if (statusDiv) statusDiv.style.display = 'none';
+    if (markBtn) markBtn.style.display = 'none';
   }
 }
 
 
 // ============================================
-// 📌 সেকশন ১১: ওয়ালেট সিলেক্টর মডাল
-// --------------------------------------------
-// সঞ্চয় ট্রান্সফারের জন্য একটি ওয়ালেট বেছে নেয়
-// Return: Promise<{id, name} | null>
-// ============================================
-function showWalletSelectorModal(uid, amount) {
-  return new Promise(async (resolve) => {
-    let wallets = [];
-    try {
-      const snap = await firebase.firestore()
-        .collection("users").doc(uid)
-        .collection("wallets")
-        .get();
-      wallets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      wallets.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
-    } catch (err) {
-      console.error('Wallet fetch error:', err);
-      resolve(null);
-      return;
-    }
-
-    if (wallets.length === 0) {
-      const alertFn = (typeof window.customAlert === 'function')
-        ? window.customAlert
-        : (msg) => Promise.resolve(alert(msg));
-      await alertFn("কোনো ওয়ালেট নেই। প্রথমে সেটিংস → ওয়ালেট থেকে একটি ওয়ালেট যোগ করুন।");
-      resolve(null);
-      return;
-    }
-
-    const old = document.querySelector(".app-dialog-backdrop");
-    if (old) old.remove();
-
-    const backdrop = document.createElement("div");
-    backdrop.className = "app-dialog-backdrop";
-    backdrop.style.cssText =
-      "position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;" +
-      "justify-content:center;z-index:100000;padding:16px;";
-
-    const box = document.createElement("div");
-    box.style.cssText =
-      "max-width:380px;width:100%;background:#1f2937;color:#fff;border:1px solid rgba(255,255,255,0.15);" +
-      "border-radius:14px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,0.5);";
-
-    const title = document.createElement("h3");
-    title.textContent = "সঞ্চয় ট্রান্সফার";
-    title.style.cssText = "margin:0 0 6px;font-size:17px;text-align:center;";
-
-    const subtitle = document.createElement("p");
-    subtitle.innerHTML = `<span style="color:#10b981;font-weight:700;">৳ ${convertToBanglaNumber(amount)}</span> কোথায় পাঠাতে চান?`;
-    subtitle.style.cssText = "margin:0 0 14px;font-size:13px;text-align:center;opacity:0.85;";
-
-    const select = document.createElement("select");
-    select.className = "form-input";
-    select.style.cssText =
-      "width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);" +
-      "background:rgba(255,255,255,0.1);color:#fff;margin-bottom:16px;font-family:inherit;font-size:14px;";
-
-    wallets.forEach(w => {
-      const opt = document.createElement("option");
-      opt.value = w.id;
-      opt.textContent = `${w.name} (${convertToBanglaNumber(Number(w.balance) || 0)} ৳)`;
-      select.appendChild(opt);
-    });
-
-    const btnRow = document.createElement("div");
-    btnRow.style.cssText = "display:flex;gap:10px;";
-
-    const cancelBtn = document.createElement("button");
-    cancelBtn.textContent = "বাতিল";
-    cancelBtn.style.cssText =
-      "flex:1;padding:10px;border:none;border-radius:10px;color:#fff;font-weight:600;" +
-      "cursor:pointer;background:#4b5563;font-family:inherit;";
-
-    const confirmBtn = document.createElement("button");
-    confirmBtn.textContent = "ট্রান্সফার";
-    confirmBtn.style.cssText =
-      "flex:1;padding:10px;border:none;border-radius:10px;color:#fff;font-weight:600;" +
-      "cursor:pointer;background:#10b981;font-family:inherit;";
-
-    const close = (value) => { backdrop.remove(); resolve(value); };
-
-    cancelBtn.addEventListener("click", () => close(null));
-    confirmBtn.addEventListener("click", () => {
-      const selectedId = select.value;
-      const selected = wallets.find(w => w.id === selectedId);
-      if (!selected) return close(null);
-      close({ id: selected.id, name: selected.name || 'ওয়ালেট' });
-    });
-
-    btnRow.appendChild(cancelBtn);
-    btnRow.appendChild(confirmBtn);
-
-    box.appendChild(title);
-    box.appendChild(subtitle);
-    box.appendChild(select);
-    box.appendChild(btnRow);
-    backdrop.appendChild(box);
-    document.body.appendChild(backdrop);
-  });
-}
-
-
-// ============================================
-// 📌 সেকশন ১২: আজকের সঞ্চয় চেক + ওয়ালেটে ট্রান্সফার
-// --------------------------------------------
-// ১০০ দিনের মাইলস্টোনে savings transfer-এর সুযোগ দেয়
-// ✅ A ফিক্স: type='transfer' + toWalletId + atomic batch
+// ৯. আজকের সঞ্চয় চেক ও ওয়ালেটে ট্রান্সফার
+//    ➜ ১০০ দিন সম্পূর্ণ হলেই ট্রান্সফার বাটন আসবে
+//    ➜ ওয়ালেট নির্বাচন, walletId সেভ, ওয়ালেট ব্যালেন্স আপডেট,
+//      timestamp ব্যবহার, সব কিছু একটাই batch-এ
 // ============================================
 async function checkTodaySavingFromTransactions(uid) {
+  // --- আজকের তারিখ (YYYY-MM-DD) ---
   const now = new Date();
   const year = now.getFullYear();
   const month = (now.getMonth() + 1).toString().padStart(2, '0');
   const day = now.getDate().toString().padStart(2, '0');
   const today = `${year}-${month}-${day}`;
 
+  // মেসেজে দেখানোর জন্য বাংলা তারিখ
   const todayFormattedForMsg = `${convertToBanglaNumber(day)}-${convertToBanglaNumber(month)}-${convertToBanglaNumber(year.toString().slice(2))}`;
 
   try {
     const transactionsRef = firebase.firestore().collection("users").doc(uid).collection("transactions");
     const userRef = firebase.firestore().collection("users").doc(uid);
 
+    // --- সব "সঞ্চয়" ক্যাটাগরির এন্ট্রি আনা ---
     let totalSnapshot;
     try {
       totalSnapshot = await transactionsRef.where("category", "==", "সঞ্চয়").get();
@@ -658,6 +602,7 @@ async function checkTodaySavingFromTransactions(uid) {
       throw indexErr;
     }
 
+    // --- কত দিন সঞ্চয় হয়েছে, মোট কত, আজ হয়েছে কিনা ---
     const uniqueDates = new Set();
     let totalSavedAmount = 0;
     let hasToday = false;
@@ -675,58 +620,83 @@ async function checkTodaySavingFromTransactions(uid) {
     const statusDiv = document.getElementById('today-saving-status');
     if (!statusDiv) return;
 
+    // --- ইউজারের আগের ট্রান্সফার তথ্য ---
     const userDoc = await userRef.get();
     const userData = (userDoc.exists && userDoc.data()) || {};
     const totalTransferred = Number(userData.totalTransferredSavings) || 0;
     const lastTransferredCount = Number(userData.lastTransferredCount) || 0;
 
+    // বর্তমান সঞ্চয় ব্যালেন্স ও পরবর্তী ১০০ দিনের মাইলস্টোন
     const currentSavingsBalance = totalSavedAmount - totalTransferred;
     const nextTransferMilestone = (Math.floor(dayCount / 100)) * 100;
 
+    // ------------------------------------------------
+    // ৯.ক. ১০০ দিন পূর্ণ হলে ওয়ালেটে ট্রান্সফারের UI
+    // ------------------------------------------------
     if (dayCount >= 100 && nextTransferMilestone > lastTransferredCount && currentSavingsBalance > 0) {
       statusDiv.className = 'success';
       statusDiv.innerHTML = `
         <div style="text-align:center;">
           <p>🎉 অভিনন্দন! আপনি ${convertToBanglaNumber(dayCount)} দিন সঞ্চয় পূর্ণ করেছেন।</p>
           <p>বর্তমান সঞ্চয় ব্যালেন্স: <strong>${convertToBanglaNumber(currentSavingsBalance)} টাকা</strong></p>
+          <select id="savingsWalletSelect" class="form-input" style="margin-top:10px; height:40px;">
+            <option value="">ওয়ালেট নির্বাচন করুন</option>
+          </select>
           <button id="transferSavingsBtn" style="margin-top:10px; padding:8px 15px; background:#10b981; color:white; border:none; border-radius:5px; cursor:pointer; font-weight:bold;">
             ওয়ালেটে ট্রান্সফার করুন
           </button>
         </div>
       `;
 
+      // --- ওয়ালেট ড্রপডাউন ভরা (textContent ব্যবহার, তাই XSS নিরাপদ) ---
+      const walletSelect = document.getElementById('savingsWalletSelect');
+      try {
+        const walletSnap = await userRef.collection("wallets").get();
+        walletSnap.docs
+          .sort((a, b) => (a.data().name || '').localeCompare(b.data().name || '', 'bn-BD'))
+          .forEach(w => {
+            const opt = document.createElement('option');
+            opt.value = w.id;
+            opt.textContent = w.data().name || 'ওয়ালেট';
+            walletSelect.appendChild(opt);
+          });
+      } catch (e) {
+        console.error('Wallet load error:', e);
+      }
+
+      // --- ট্রান্সফার বাটনের ক্লিক হ্যান্ডলার ---
       const transferBtn = document.getElementById('transferSavingsBtn');
       if (transferBtn) {
         transferBtn.addEventListener('click', async () => {
+          const walletId = walletSelect.value;
+          if (!walletId) return alert('ওয়ালেট নির্বাচন করুন!');
+
+          // ডাবল ক্লিক ঠেকাতে বাটন বন্ধ
+          transferBtn.disabled = true;
+          transferBtn.textContent = 'ট্রান্সফার হচ্ছে...';
+
           try {
-            // ✅ ধাপ ১: ওয়ালেট সিলেক্টর
-            const selectedWallet = await showWalletSelectorModal(uid, currentSavingsBalance);
-            if (!selectedWallet) return;
+            const db = firebase.firestore();
+            const batch = db.batch(); // সব কাজ একসাথে সফল হবে, নয়তো কিছুই হবে না
 
-            // ✅ ধাপ ২: Atomic transfer
-            const batch = firebase.firestore().batch();
+            // ১. ট্রানজেকশন এন্ট্রি (আয় হিসেবে)
             const transRef = transactionsRef.doc();
-            const walletRef = firebase.firestore()
-              .collection("users").doc(uid)
-              .collection("wallets").doc(selectedWallet.id);
-
             batch.set(transRef, {
-              type: 'transfer',
+              type: 'income',
               category: 'সঞ্চয় ট্রান্সফার',
               amount: currentSavingsBalance,
               date: today,
-              fromWalletId: null,
-              toWalletId: selectedWallet.id,
-              fromWalletName: 'সঞ্চয় পুল',
-              toWalletName: selectedWallet.name,
-              walletId: selectedWallet.id,
-              createdAt: new Date().toISOString()
+              walletId: walletId,
+              timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
 
+            // ২. নির্বাচিত ওয়ালেটের ব্যালেন্স বাড়ানো
+            const walletRef = userRef.collection("wallets").doc(walletId);
             batch.update(walletRef, {
               balance: firebase.firestore.FieldValue.increment(currentSavingsBalance)
             });
 
+            // ৩. ইউজারের মোট ট্রান্সফার ও মাইলস্টোন আপডেট
             batch.update(userRef, {
               totalTransferredSavings: totalTransferred + currentSavingsBalance,
               lastTransferredCount: nextTransferMilestone
@@ -734,37 +704,34 @@ async function checkTodaySavingFromTransactions(uid) {
 
             await batch.commit();
 
-            // ✅ ধাপ ৩: সফল মেসেজ
-            const alertFn = (typeof window.customAlert === 'function')
-              ? window.customAlert
-              : (msg) => Promise.resolve(alert(msg));
-            await alertFn(`✅ ${selectedWallet.name}-এ সফলভাবে ${convertToBanglaNumber(currentSavingsBalance)} ৳ ট্রান্সফার হয়েছে!`);
+            alert('সফলভাবে ওয়ালেটে ট্রান্সফার হয়েছে!');
 
-            // ✅ ধাপ ৪: ড্যাশবোর্ড রিফ্রেশ
+            // ড্যাশবোর্ডে থাকলে রিফ্রেশ
             const activeNav = document.querySelector('.menu-button.active');
             if (activeNav && activeNav.id === 'nav-dashboard' && typeof loadDashboardSummary === 'function') {
               loadDashboardSummary();
             }
-
-            // ✅ ধাপ ৫: রি-চেক
+            // সাইডবারের স্ট্যাটাস আবার হিসাব
             checkTodaySavingFromTransactions(uid);
           } catch (err) {
             console.error("Transfer error:", err);
-            const alertFn = (typeof window.customAlert === 'function')
-              ? window.customAlert
-              : (msg) => Promise.resolve(alert(msg));
-            await alertFn('ট্রান্সফার করতে সমস্যা হয়েছে: ' + err.message);
+            alert('ট্রান্সফার করতে সমস্যা হয়েছে!');
+            transferBtn.disabled = false;
+            transferBtn.textContent = 'ওয়ালেটে ট্রান্সফার করুন';
           }
-        }, { once: true });
+        });
       }
       return;
     }
 
-    // আজকের স্ট্যাটাস
+    // ------------------------------------------------
+    // ৯.খ. সাধারণ দিনের স্ট্যাটাস (আজ সঞ্চয় হয়েছে / হয়নি)
+    // ------------------------------------------------
     if (hasToday) {
       statusDiv.className = 'success';
       statusDiv.innerHTML = `<div class="scroll-text">✅ আজকের (${todayFormattedForMsg}) সঞ্চয় সম্পন্ন হয়েছে।</div>`;
     } else {
+      // আজকের সঞ্চয়ের অঙ্ক: ১, ৩, ৫, ৭ ... (2n - 1)
       const todayDayNumber = dayCount + 1;
       const todaySavingAmount = 2 * todayDayNumber - 1;
       statusDiv.className = 'warning';
@@ -777,43 +744,50 @@ async function checkTodaySavingFromTransactions(uid) {
 
 
 // ============================================
-// 📌 সেকশন ১৩: দৈনিক অপ্রয়োজনীয় খরচ সতর্কবার্তা
-// --------------------------------------------
-// গত ৭ দিনের গড়ের সাথে আজকের অপ্রয়োজনীয় খরচ তুলনা
-// সাইডবারে শুধু ছোট alert দেখায় (কোনো চার্ট নেই)
+// ১০. দৈনিক অপ্রয়োজনীয় খরচের সতর্কবার্তা
+//     (গত ৭ দিনের অপ্রয়োজনীয় খরচের গড়ের সাথে আজকের তুলনা)
+//     🆕 এখন প্রতি ১০ মিনিটে চলে (সেকশন ২-এর startExpenseAlert দেখুন)
 // ============================================
 async function checkMonthlyExpenseAlert(uid) {
   if (!uid) return;
 
   const now = new Date();
 
+  // আজকের তারিখ
+  const todayString = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`;
+
+  // ৭ দিন আগের তারিখ
   const past7Days = new Date();
   past7Days.setDate(now.getDate() - 7);
   const past7DaysString = `${past7Days.getFullYear()}-${(past7Days.getMonth() + 1).toString().padStart(2, '0')}-${past7Days.getDate().toString().padStart(2, '0')}`;
-  const todayString = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`;
 
+  // যেসব ক্যাটাগরি অপ্রয়োজনীয় ধরা হবে
   const UNNECESSARY_CATEGORIES = [
-    'খাওয়া', 'বাইরে খাওয়া', 'রেস্টুরেন্ট', 'ফাস্ট ফুড', 'স্ন্যাকস', 'চা', 'কফি',
-    'শখ', 'বিনোদন', 'সিনেমা', 'গেম', 'শপিং', 'কেনাকাটা', 'পোশাক',
-    'ঘুরাঘুরি', 'ট্যুর', 'অন্যান্য', 'ফালতু খরচ', 'গিফট'
+    'খাওয়া', 'রেস্টুরেন্ট',  'নাস্তা, 'চা/কফি',
+    'শখ', 'বিনোদন',  'শপিং', 'কেনাকাটা', 'পোশাক','লাইফ স্টাইল',
+    'ঘুরাঘুরি', 'অন্যান্য', 'স্মোকিং', 'গিফট'
   ];
 
   try {
     const transactionsRef = firebase.firestore().collection("users").doc(uid).collection("transactions");
-    const snapshot = await transactionsRef.where("type", "==", "expense").get();
+
+    // গত ৭ দিন + আজকের সব ব্যয়
+    const snapshot = await transactionsRef
+      .where("type", "==", "expense")
+      .where("date", ">=", past7DaysString)
+      .where("date", "<=", todayString)
+      .get();
 
     let todayUnnecessaryExpense = 0;
     let past7DaysUnnecessaryTotal = 0;
     let uniqueDates = new Set();
 
+    // অপ্রয়োজনীয় খরচ আলাদা করা (আজ বনাম আগের দিনগুলো)
     snapshot.forEach(doc => {
       const data = doc.data();
-      const date = data.date;
-
-      if (!date || date < past7DaysString || date > todayString) return;
-
       const amount = Number(data.amount) || 0;
       const category = data.category || '';
+      const date = data.date;
 
       const isUnnecessary = UNNECESSARY_CATEGORIES.some(unc =>
         category.toLowerCase().includes(unc.toLowerCase())
@@ -829,12 +803,14 @@ async function checkMonthlyExpenseAlert(uid) {
       }
     });
 
+    // আগের দিনগুলোর দৈনিক গড়
     let pastDaysCount = uniqueDates.size > 0 ? uniqueDates.size : 1;
     const averageDailyUnnecessary = past7DaysUnnecessaryTotal / pastDaysCount;
 
     const warningDiv = document.getElementById('expense-warning-status');
     if (!warningDiv) return;
 
+    // আজকের খরচ গড়ের চেয়ে বেশি হলে সতর্কবার্তা দেখানো
     if (todayUnnecessaryExpense > averageDailyUnnecessary && todayUnnecessaryExpense > 0) {
       const diff = todayUnnecessaryExpense - averageDailyUnnecessary;
       warningDiv.style.display = 'block';
@@ -853,34 +829,53 @@ async function checkMonthlyExpenseAlert(uid) {
 
   } catch (error) {
     console.error("দৈনিক খরচের সতর্কবার্তা চেক করতে সমস্যা:", error);
+    if (error?.code === 'failed-precondition') {
+      console.warn('⚠️ Firestore Composite Index দরকার হতে পারে।');
+    }
   }
 }
 
 
 // ============================================
-// 📌 সেকশন ১৪: ইউটিলিটি ফাংশন
+// ১১. ইউটিলিটি ফাংশন
 // ============================================
+
+// 🆕 HTML escape (XSS প্রতিরোধ) — ইউজারের লেখা নাম innerHTML-এ বসানোর আগে ব্যবহার করুন
+// দ্রষ্টব্য: dashboard.js-এও একই নামে একই কাজের ফাংশন আছে, কোনো সমস্যা নেই
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ইংরেজি সংখ্যা → বাংলা সংখ্যা
 function convertToBanglaNumber(number) {
   const banglaDigits = '০১২৩৪৫৬৭৮৯';
   if (number === null || number === undefined) return '';
   return String(number).replace(/[0-9]/g, d => banglaDigits[d]);
 }
 
+// সাইডবারে ইউজারের নাম দেখানো
 function showUserName(user) {
   const userNameDiv = document.getElementById('user-name');
   if (!userNameDiv) return;
 
   function setName(name) {
     const finalName = (name && String(name).trim()) ? String(name).trim() : 'অতিথি';
+    // 🆕 XSS escape
     userNameDiv.innerHTML = `
       <i class="fas fa-user-circle" style="font-size: 2.2rem; color: var(--primary);"></i>
       <div class="profile-name-row">
-        <strong>${escapeHtmlMain(finalName)}</strong>
+        <strong>${escapeHtml(finalName)}</strong>
         <i class="fas fa-sign-in-alt"></i>
       </div>
     `;
   }
 
+  // displayName থাকলে সেটাই, নইলে ডেটাবেস থেকে নাম আনা
   if (user.displayName) {
     setName(user.displayName);
   } else {
