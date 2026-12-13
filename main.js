@@ -1,7 +1,24 @@
 // ============================================
 // main.js — সম্পূর্ণ
-// (Rotation Notice: উপরে অপ্রয়োজনীয়, নিচে প্রয়োজনীয় — দুটোই আলাদা rotation)
+// (Rotation Notice + Category rename/delete with wallet revert)
 // ============================================
+//
+// সূচিপত্র:
+//  ১. গ্লোবাল ভেরিয়েবল + UNNECESSARY লিস্ট
+//  ২. অথ চেক ও ইনিশিয়ালাইজেশন
+//  ৩. নেভিগেশন ও সেকশন অ্যাক্টিভেশন
+//  ৪. সেটিংস পেজ
+//  ৫. ট্যাব ও টাইপ সুইচার
+//  ৬. ক্যাটাগরি ফাংশন (rename → সব tx update, delete → tx + wallet revert)
+//  ৭. ওয়ালেট ফাংশন
+//  ৮. সেভিংস সেটিংস
+//  ৯. আজকের সঞ্চয় চেক + transfer
+// ১০. Expense Listener (onSnapshot)
+// ১১. Expense Alert (৭ দিনের গড়)
+// ১২. Rotation Notice (অপ্রয়োজনীয় / প্রয়োজনীয়)
+// ১৩. ইউটিলিটি
+// ============================================
+
 
 // ============================================
 // সেকশন ১: গ্লোবাল ভেরিয়েবল + UNNECESSARY লিস্ট
@@ -22,9 +39,9 @@ let necessaryStatsList = [];
 
 // ⚙️ Rotation Settings
 const ROTATION_INTERVAL_MS = 5000;
-const ROTATION_DEBUG = true;
+const ROTATION_DEBUG = false;
 
-// ⚠️ এখানে আপনার Firestore-এর অপ্রয়োজনীয় ক্যাটেগরির নাম বসান
+// ⚠️ আপনার Firestore-এর অপ্রয়োজনীয় ক্যাটেগরির নাম এখানে বসান
 // Console-এ দেখতে:  await listMyExpenseCategories()
 const UNNECESSARY_CATEGORIES = [
   'খাওয়া',
@@ -253,6 +270,8 @@ window.setCategoryType = function (type) {
 
 // ============================================
 // সেকশন ৬: ক্যাটাগরি ফাংশন
+// ✅ Rename: সব transaction-এর category আপডেট
+// ✅ Delete: সব transaction ডিলিট + wallet balance revert
 // ============================================
 async function loadCategoriesToSelect() {
   const container = document.getElementById('categoryListContainer');
@@ -333,29 +352,196 @@ async function addNewCategory() {
   }
 }
 
+// ✅ Rename: সব transaction-এর category-ও আপডেট হয়
 async function editCategory(id) {
+  if (!currentUser) return;
   const cat = window.currentCategoryList.find(c => c.id === id);
   if (!cat) return;
-  const newName = prompt('নতুন নাম লিখুন:', cat.name);
-  if (!newName || newName.trim() === '' || newName.trim() === cat.name) return;
+
+  const oldName = cat.name;
+  const catType = cat.type || currentManageType;
+
+  const newName = prompt(`"${oldName}" এর নতুন নাম লিখুন:`, oldName);
+  if (!newName) return;
+
+  const trimmed = newName.trim();
+  if (!trimmed || trimmed === oldName) return;
 
   try {
-    await firebase.firestore().collection("users").doc(currentUser.uid)
-      .collection("categories").doc(id).update({ name: newName.trim() });
+    const userRef = firebase.firestore().collection("users").doc(currentUser.uid);
+
+    // ১) Duplicate check
+    const dupCheck = await userRef.collection("categories")
+      .where("type", "==", catType)
+      .where("name", "==", trimmed)
+      .get();
+
+    if (!dupCheck.empty) {
+      alert('⚠️ এই নামে ইতিমধ্যে একটি ক্যাটেগরি আছে!');
+      return;
+    }
+
+    // ২) পুরনো নামের সব transaction
+    const txSnapshot = await userRef.collection("transactions")
+      .where("category", "==", oldName)
+      .where("type", "==", catType)
+      .get();
+
+    const txCount = txSnapshot.size;
+
+    // ৩) Confirmation
+    let msg = `"${oldName}" → "${trimmed}" নাম পরিবর্তন করবেন?`;
+    if (txCount > 0) {
+      msg += `\n\n📝 ${convertToBanglaNumber(txCount)}টি লেনদেনের ক্যাটেগরি নামও আপডেট হবে।`;
+    }
+    if (['লোন গ্রহণ', 'লোন পরিশোধ', 'সঞ্চয়'].includes(oldName)) {
+      msg += `\n\n⚠️ সতর্কতা: "${oldName}" সিস্টেম ক্যাটেগরি। নাম পরিবর্তনে সংশ্লিষ্ট লোন/সঞ্চয় ট্র্যাকিং ভেঙে যাবে!`;
+    }
+
+    if (!confirm(msg)) return;
+
+    // ৪) Atomic batch
+    const batch = firebase.firestore().batch();
+
+    txSnapshot.forEach(doc => {
+      batch.update(doc.ref, { category: trimmed });
+    });
+
+    batch.update(userRef.collection("categories").doc(id), { name: trimmed });
+
+    await batch.commit();
+
+    // ৫) UI refresh
     loadCategoriesToSelect();
+
+    if (txCount > 0) {
+      alert(`✅ নাম পরিবর্তন সফল! ${convertToBanglaNumber(txCount)}টি লেনদেন আপডেট হয়েছে।`);
+    } else {
+      alert('✅ ক্যাটেগরির নাম পরিবর্তন হয়েছে।');
+    }
   } catch (err) {
-    alert('এডিট করতে সমস্যা হয়েছে!');
+    console.error(err);
+    alert('এডিটে সমস্যা: ' + err.message);
   }
 }
 
+// ✅ Delete: সব transaction ডিলিট + wallet balance revert
 async function deleteCategory(id) {
-  if (!confirm('আপনি কি নিশ্চিতভাবে এই ক্যাটাগরিটি ডিলিট করতে চান?')) return;
+  if (!currentUser) return;
+  const cat = window.currentCategoryList.find(c => c.id === id);
+  if (!cat) return;
+
+  const catName = cat.name;
+  const catType = cat.type || currentManageType;
+
   try {
-    await firebase.firestore().collection("users").doc(currentUser.uid)
-      .collection("categories").doc(id).delete();
+    const userRef = firebase.firestore().collection("users").doc(currentUser.uid);
+
+    // ১) এই ক্যাটেগরির সব transaction
+    const txSnapshot = await userRef.collection("transactions")
+      .where("category", "==", catName)
+      .where("type", "==", catType)
+      .get();
+
+    const txDocs = [];
+    const walletDeltas = {};
+
+    // ২) Wallet delta হিসাব
+    //    income ছিল → wallet-এ টাকা এসেছিল → ডিলিটে wallet থেকে কাটি
+    //    expense ছিল → wallet থেকে গেছিল → ডিলিটে wallet-এ ফেরত
+    txSnapshot.forEach(doc => {
+      const d = doc.data();
+      txDocs.push(doc);
+
+      const amount = Number(d.amount) || 0;
+      const wid = d.walletId;
+      if (!wid || !amount) return;
+
+      const delta = catType === 'income' ? -amount : amount;
+      walletDeltas[wid] = (walletDeltas[wid] || 0) + delta;
+    });
+
+    // ৩) শুধু বিদ্যমান wallet-এর delta
+    const validWalletIds = Object.keys(walletDeltas).filter(wid =>
+      window.currentWalletList.some(w => w.id === wid)
+    );
+
+    // ৪) Batch size check
+    const totalOps = txDocs.length + validWalletIds.length + 1;
+    if (totalOps > 500) {
+      alert(
+        `⚠️ একসাথে ${totalOps}টি operation হবে — Firestore সর্বোচ্চ 500 অনুমতি দেয়।\n\n` +
+        `প্রথমে কিছু লেনদেন আলাদা করে ডিলিট করুন, তারপর ক্যাটেগরি ডিলিট করুন।`
+      );
+      return;
+    }
+
+    // ৫) Confirmation message
+    const txCount = txDocs.length;
+    let msg = `"${catName}" ক্যাটেগরি ডিলিট করবেন?\n\n`;
+
+    if (txCount > 0) {
+      msg += `📝 ${convertToBanglaNumber(txCount)}টি লেনদেন ডিলিট হবে\n`;
+    } else {
+      msg += `📝 কোনো লেনদেন নেই (শুধু ক্যাটেগরি ডিলিট হবে)\n`;
+    }
+
+    if (validWalletIds.length > 0) {
+      msg += `\n💼 ওয়ালেট ব্যালেন্স পরিবর্তন:\n`;
+      validWalletIds.forEach(wid => {
+        const w = window.currentWalletList.find(x => x.id === wid);
+        const delta = walletDeltas[wid];
+        const sign = delta >= 0 ? '+' : '';
+        msg += `• ${w.name}: ${sign}${formatBanglaAmount(delta)} ৳\n`;
+
+        const curBal = Number(w.balance) || 0;
+        const newBal = curBal + delta;
+        if (newBal < 0) {
+          msg += `  ⚠️ ঋণাত্মক হবে: ${formatBanglaAmount(newBal)} ৳\n`;
+        }
+      });
+    }
+
+    if (['লোন গ্রহণ', 'লোন পরিশোধ', 'সঞ্চয়'].includes(catName)) {
+      msg += `\n⚠️ "${catName}" সিস্টেম ক্যাটেগরি — ডিলিটে সংশ্লিষ্ট ট্র্যাকিং ভেঙে যাবে!`;
+    }
+
+    msg += `\n\nনিশ্চিত?`;
+
+    if (!confirm(msg)) return;
+
+    // ৬) Atomic batch
+    const batch = firebase.firestore().batch();
+
+    txDocs.forEach(doc => batch.delete(doc.ref));
+
+    validWalletIds.forEach(wid => {
+      batch.update(userRef.collection("wallets").doc(wid), {
+        balance: firebase.firestore.FieldValue.increment(walletDeltas[wid])
+      });
+    });
+
+    batch.delete(userRef.collection("categories").doc(id));
+
+    await batch.commit();
+
+    // ৭) UI refresh
     loadCategoriesToSelect();
+    loadWalletsToSelect();
+
+    if (catName === 'সঞ্চয়' && typeof checkTodaySavingFromTransactions === 'function') {
+      checkTodaySavingFromTransactions(currentUser.uid);
+    }
+
+    // ৮) Success message
+    alert(
+      `✅ "${catName}" ক্যাটেগরি` +
+      (txCount > 0 ? ` ও ${convertToBanglaNumber(txCount)}টি লেনদেন` : '') +
+      ` ডিলিট হয়েছে।`
+    );
   } catch (err) {
-    alert('ডিলিট করতে সমস্যা হয়েছে!');
+    console.error(err);
+    alert('ডিলিটে সমস্যা: ' + err.message);
   }
 }
 
@@ -894,7 +1080,6 @@ function renderTopSpendingNotice(expenses) {
     }))
     .filter(s => s.today > 0 || s.yesterday > 0);
 
-  // দুইটা আলাদা লিস্ট
   unnecessaryStatsList = stats
     .filter(s => s.isUnnecessary)
     .sort((a, b) => {
@@ -942,7 +1127,6 @@ function renderTopSpendingNotice(expenses) {
     return;
   }
 
-  // Index reset/wrap
   if (unnecessaryRotationIndex >= unnecessaryStatsList.length) {
     unnecessaryRotationIndex = 0;
   }
@@ -1073,9 +1257,8 @@ function startRotation() {
 
   const hasUnnecessary = unnecessaryStatsList.length > 0;
   const hasNecessary = necessaryStatsList.length > 0;
-  const totalItems = unnecessaryStatsList.length + necessaryStatsList.length;
 
-  if (totalItems <= 1) return;
+  if (unnecessaryStatsList.length <= 1 && necessaryStatsList.length <= 1) return;
 
   rotationTimer = setInterval(() => {
     if (document.hidden) return;
@@ -1102,6 +1285,8 @@ function stopRotation() {
 // ============================================
 // সেকশন ১৩: ইউটিলিটি
 // ============================================
+
+// কনসোল হেল্পার — আপনার ক্যাটেগরি দেখুন
 window.listMyExpenseCategories = async function () {
   const uid = currentUser?.uid;
   if (!uid) {
@@ -1142,6 +1327,7 @@ window.listMyExpenseCategories = async function () {
   }
 };
 
+// HTML escape (XSS প্রতিরোধ)
 function escapeHtml(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -1151,12 +1337,24 @@ function escapeHtml(s) {
     .replace(/'/g, '&#39;');
 }
 
+// ইংরেজি সংখ্যা → বাংলা সংখ্যা
 function convertToBanglaNumber(number) {
   const banglaDigits = '০১২৩৪৫৬৭৮৯';
   if (number === null || number === undefined) return '';
   return String(number).replace(/[0-9]/g, d => banglaDigits[d]);
 }
 
+// ✅ টাকার অঙ্ক: দশমিকের পর ২ ডিজিট, বাংলা সংখ্যায়
+// Category delete-এ wallet delta দেখানোর জন্য
+function formatBanglaAmount(n) {
+  let num = Number(n);
+  if (!Number.isFinite(num)) num = 0;
+  num = Math.round(num * 100) / 100;
+  if (Object.is(num, -0)) num = 0;
+  return convertToBanglaNumber(num.toFixed(2));
+}
+
+// সাইডবারে ইউজারের নাম দেখানো
 function showUserName(user) {
   const userNameDiv = document.getElementById('user-name');
   if (!userNameDiv) return;
