@@ -1,6 +1,5 @@
 // ============================================
-// monthday.js — সম্পূর্ণ সংশোধিত
-// (টাইপ/ক্যাটাগরি ফিল্টারে Line চার্ট)
+// monthday.js — সম্পূর্ণ (Chart color + Listener leak + Selection fix)
 // ============================================
 
 // 🔧 global chart instances (leak প্রতিরোধ)
@@ -8,14 +7,23 @@ let _monthdayFilterChart = null;
 let _monthdayTypeChart = null;
 let _monthdaySummaryChart = null;
 
+// 🔧 category listener cleanup (leak প্রতিরোধ)
+let _monthdayCategoryUnsub = null;
+
 function transactionFilter() {
   const content = document.getElementById('content');
   if (!content) return;
 
-  // 🔧 আগের chart destroy
+  // 🔧 পুরনো chart destroy
   if (_monthdayFilterChart) { try { _monthdayFilterChart.destroy(); } catch(e){} _monthdayFilterChart = null; }
   if (_monthdayTypeChart)   { try { _monthdayTypeChart.destroy(); }   catch(e){} _monthdayTypeChart = null; }
   if (_monthdaySummaryChart){ try { _monthdaySummaryChart.destroy(); }catch(e){} _monthdaySummaryChart = null; }
+
+  // 🔧 পুরনো category listener unsubscribe
+  if (_monthdayCategoryUnsub) {
+    try { _monthdayCategoryUnsub(); } catch(e) {}
+    _monthdayCategoryUnsub = null;
+  }
 
   content.innerHTML = `
    <h2 class="titel">লেনদেন ফিল্টার</h2>
@@ -174,20 +182,26 @@ function transactionFilter() {
     const categorySelector = document.getElementById("categorySelector");
     if (!typeSelector || !categorySelector) return;
 
-    let unsubscribeCategories = null;
+    // ✅ Listener global-এ track হয় (leak নেই)
 
     function loadCategories(type) {
       if (!type) return;
-      if (unsubscribeCategories) unsubscribeCategories();
+      if (_monthdayCategoryUnsub) {
+        try { _monthdayCategoryUnsub(); } catch(e) {}
+        _monthdayCategoryUnsub = null;
+      }
 
       if (!currentUser) {
         console.warn("লগইন নেই");
         return;
       }
 
-      unsubscribeCategories = db.collection("users").doc(currentUser.uid)
+      _monthdayCategoryUnsub = db.collection("users").doc(currentUser.uid)
         .collection("categories").where("type", "==", type)
         .onSnapshot(snapshot => {
+          // ✅ আগের selection মনে রাখি
+          const prevSelected = categorySelector.value;
+
           categorySelector.innerHTML = '<option value="">-- সব ক্যাটাগরি --</option>';
           categorySelector.disabled = snapshot.empty;
 
@@ -200,6 +214,7 @@ function transactionFilter() {
               opt.value = doc.data().name;
               opt.textContent = doc.data().name;
               opt.dataset.docId = doc.id;
+              if (doc.data().name === prevSelected) opt.selected = true;  // ✅ selection restore
               categorySelector.appendChild(opt);
             });
         }, err => console.error("ক্যাটাগরি লোডে সমস্যা:", err.message));
@@ -295,7 +310,6 @@ function transactionFilter() {
       `;
       tbody.appendChild(totalRow);
 
-      // 🔧 Line chart
       drawTypeCategoryLineChart(selectedType, transactions, selectedCategory);
 
     } catch (error) {
@@ -306,7 +320,7 @@ function transactionFilter() {
   }
 
   // ============================================
-  // 🔧 Line Chart — তারিখ অনুযায়ী ক্যাটাগরি প্রবণতা
+  // Line Chart — তারিখ অনুযায়ী ক্যাটাগরি প্রবণতা
   // ============================================
   function drawTypeCategoryLineChart(type, transactions, selectedCategory = '') {
     const canvas = document.getElementById("typeCategoryChart");
@@ -320,8 +334,7 @@ function transactionFilter() {
       _monthdayTypeChart = null;
     }
 
-    // 🔧 তারিখ অনুযায়ী ও ক্যাটাগরি অনুযায়ী গ্রুপ
-    const dateCategoryMap = {}; // { date: { category1: amt, category2: amt } }
+    const dateCategoryMap = {};
     const categorySet = new Set();
 
     transactions.forEach(tx => {
@@ -339,12 +352,10 @@ function transactionFilter() {
 
     const hasData = sortedDates.length > 0 && categories.length > 0;
 
-    // 🔧 Color palette (type অনুযায়ী)
     const greenPalette = ['#4caf50', '#22c55e', '#16a34a', '#15803d', '#166534', '#86efac', '#bbf7d0'];
     const redPalette = ['#f44336', '#ef4444', '#dc2626', '#b91c1c', '#991b1b', '#fca5a5', '#fecaca'];
     const palette = type === "income" ? greenPalette : redPalette;
 
-    // 🔧 Dataset তৈরি (প্রতিটি ক্যাটাগরির জন্য একটি লাইন)
     const datasets = categories.map((cat, i) => {
       const color = palette[i % palette.length];
       const data = sortedDates.map(date => (dateCategoryMap[date][cat] || 0));
@@ -352,18 +363,17 @@ function transactionFilter() {
         label: cat,
         data: data,
         borderColor: color,
-        backgroundColor: color + '33', // alpha
+        backgroundColor: color + '33',
         pointBackgroundColor: color,
         pointBorderColor: '#fff',
         pointRadius: 4,
         pointHoverRadius: 6,
         tension: 0.35,
-        fill: categories.length === 1, // একটি ক্যাটাগরি হলে area fill
+        fill: categories.length === 1,
         borderWidth: 2.5
       };
     });
 
-    // 🔧 যদি data না থাকে
     const safeLabels = hasData ? sortedDates : ['কোনো ডাটা নেই'];
     const safeDatasets = hasData ? datasets : [{
       label: 'কোনো ডাটা নেই',
@@ -435,7 +445,7 @@ function transactionFilter() {
             padding: { bottom: 15 }
           },
           datalabels: {
-            display: false // line chart-এ datalabels বন্ধ
+            display: false
           }
         },
         scales: {
@@ -464,7 +474,6 @@ function transactionFilter() {
     });
   }
 
-  // 🔧 তারিখ parse helper
   function parseDateSafe(dateStr) {
     if (!dateStr) return new Date(0);
     const s = String(dateStr).trim();
@@ -842,7 +851,8 @@ function transactionFilter() {
             display: true,
             text: title,
             font: { size: 16, weight: "bold" },
-            color: "#374151",
+            // ✅ dark theme-এ সাদা
+            color: "#ffffff",
             padding: { bottom: 15 }
           },
           tooltip: {
@@ -855,7 +865,10 @@ function transactionFilter() {
             }
           },
           datalabels: {
-            color: "#111827",
+            // ✅ বার লেবেল — সাদা টেক্সট, স্ট্রোক সহ (সব ব্যাকগ্রাউন্ডে পড়া যায়)
+            color: "#ffffff",
+            textStrokeColor: "rgba(0,0,0,0.8)",
+            textStrokeWidth: 3,
             font: { weight: "bold", size: 12 },
             anchor: (ctx) => ctx.dataset.data[ctx.datasetIndex] < 0 ? "start" : "end",
             align: (ctx) => ctx.dataset.data[ctx.datasetIndex] < 0 ? "bottom" : "top",
@@ -870,9 +883,10 @@ function transactionFilter() {
         scales: {
           y: {
             beginAtZero: true,
-            grid: { color: "rgba(0,0,0,0.06)" },
+            grid: { color: "rgba(255,255,255,0.1)" },
             ticks: {
-              color: "#4b5563",
+              // ✅ dark theme-এ হালকা
+              color: "#e5e7eb",
               callback: (v) => {
                 const n = Number(v) || 0;
                 const sign = n < 0 ? "−" : "";
@@ -883,7 +897,8 @@ function transactionFilter() {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#374151",
+              // ✅ dark theme-এ সাদা
+              color: "#ffffff",
               font: { weight: "bold", size: 13 }
             }
           }
@@ -894,7 +909,7 @@ function transactionFilter() {
   }
 }
 
-// 🔧 Local showTab — global override প্রতিরোধ
+// Local showTab — global override প্রতিরোধ
 function showFilterTab(event, tabId) {
   document.querySelectorAll("#dateFilterTab, #typeFilterTab").forEach(t => t.style.display = 'none');
   document.querySelectorAll("#content .tab-btn").forEach(b => b.classList.remove('active'));
