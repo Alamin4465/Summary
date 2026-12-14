@@ -1,16 +1,18 @@
 // ============================================
-// dashboard.js — সম্পূর্ণ
-// (শেয়ার্ড ওয়ালেট কালার + Line chart বড় plot area + সব ফিক্স)
+// dashboard.js — সম্পূর্ণ (2-card summary + slider 12s + total %)
 // ============================================
 
 // ============================================
-// 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল ও স্টেট
+// 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
 // ============================================
 let unsubUserDoc = null;
 let unsubTransactions = null;
 let unsubWallets = null;
 let allWalletData = [];
 let dashboardUserName = 'ব্যবহারকারী';
+
+// ✅ বর্তমান balance % (আয়ের তুলনায়)
+window._currentBalancePercent = 0;
 
 
 // ============================================
@@ -49,38 +51,44 @@ function buildCategoryColorMap(categories, familyShades) {
 
 
 // ============================================
-// 📌 সেকশন ০২.৫: ওয়ালেট ব্র্যান্ড কালার ম্যাপ (শেয়ার্ড)
+// 📌 সেকশন ০২.৫: ওয়ালেট ব্র্যান্ড কালার
 // ============================================
 const WALLET_BRAND_COLORS = {
-  bkash:  { c1: '#e2136e', c2: '#b00b57' },
-  nagad:  { c1: '#f7941d', c2: '#d97800' },
-  rocket: { c1: '#8b2d8b', c2: '#5c1d5c' },
-  upay:   { c1: '#ff6b00', c2: '#cc5500' },
-  tap:    { c1: '#004c97', c2: '#002f5e' },
-  mcash:  { c1: '#008080', c2: '#005959' },
-  cash:   { c1: '#16a34a', c2: '#15803d' },
-  dbbl:   { c1: '#2563eb', c2: '#1e40af' },
-  ibbl:   { c1: '#047857', c2: '#064e3b' },
-  city:   { c1: '#dc2626', c2: '#991b1b' },
-  brac:   { c1: '#004a99', c2: '#003366' },
-  sibl:   { c1: '#007b3e', c2: '#004d26' },
-  ucb:    { c1: '#e31837', c2: '#a61227' },
-  agrani: { c1: '#00509e', c2: '#003366' },
-  janata: { c1: '#c8102e', c2: '#8c0b20' },
-  sonali: { c1: '#0033cc', c2: '#001a66' },
-  rupali: { c1: '#00a651', c2: '#007336' },
-  pubali: { c1: '#f7941d', c2: '#b86b0b' },
-  prime:  { c1: '#e31e24', c2: '#a61419' },
-  bank:   { c1: '#0f766e', c2: '#115e59' },
-  purple: { c1: '#a855f7', c2: '#7e22ce' },
-  pink:   { c1: '#ec4899', c2: '#be185d' },
-  amber:  { c1: '#f59e0b', c2: '#b45309' },
-  lime:   { c1: '#84cc16', c2: '#4d7c0f' },
-  teal:   { c1: '#14b8a6', c2: '#0f766e' },
-  slate:  { c1: '#64748b', c2: '#334155' },
-  cyan:   { c1: '#06b6d4', c2: '#0e7490' },
-  indigo: { c1: '#6366f1', c2: '#4338ca' },
-  rose:   { c1: '#f43f5e', c2: '#be123c' }
+  bkash:   { c1: '#e2136e', c2: '#9e0b4c' },
+  nagad:   { c1: '#f7941d', c2: '#ed1c24' },
+  rocket:  { c1: '#8c3494', c2: '#521859' },
+  upay:    { c1: '#0054a6', c2: '#f59e0b' },
+  cellfin: { c1: '#008751', c2: '#0ea5e9' },
+  tap:     { c1: '#059669', c2: '#064e3b' },
+  mcash:   { c1: '#16a34a', c2: '#14532d' },
+  ok:      { c1: '#ea580c', c2: '#1e3a8a' },
+  cash:    { c1: '#16a34a', c2: '#15803d' },
+  dbbl:    { c1: '#004b8d', c2: '#008542' },
+  ebl:     { c1: '#0066b3', c2: '#0c2945' },
+  asia:    { c1: '#1e3a8a', c2: '#dc2626' },
+  mtb:     { c1: '#15803d', c2: '#991b1b' },
+  scb:     { c1: '#0072aa', c2: '#21aa47' },
+  ibbl:    { c1: '#007a3d', c2: '#004d26' },
+  city:    { c1: '#c8102e', c2: '#1e293b' },
+  brac:    { c1: '#00549a', c2: '#002d56' },
+  sibl:    { c1: '#007b3e', c2: '#004d26' },
+  ucb:     { c1: '#e31837', c2: '#a61227' },
+  agrani:  { c1: '#00509e', c2: '#003366' },
+  janata:  { c1: '#c8102e', c2: '#8c0b20' },
+  sonali:  { c1: '#1d4ed8', c2: '#b45309' },
+  rupali:  { c1: '#00a651', c2: '#007336' },
+  pubali:  { c1: '#f7941d', c2: '#b86b0b' },
+  prime:   { c1: '#0284c7', c2: '#0f172a' },
+  bank:    { c1: '#0f766e', c2: '#115e59' },
+  purple:  { c1: '#a855f7', c2: '#7e22ce' },
+  pink:    { c1: '#ec4899', c2: '#be185d' },
+  amber:   { c1: '#f59e0b', c2: '#b45309' },
+  lime:    { c1: '#84cc16', c2: '#4d7c0f' },
+  teal:    { c1: '#14b8a6', c2: '#0f766e' },
+  slate:   { c1: '#64748b', c2: '#334155' },
+  cyan:    { c1: '#06b6d4', c2: '#0e7490' },
+  indigo:  { c1: '#6366f1', c2: '#4338ca' },
+  rose:    { c1: '#f43f5e', c2: '#be123c' }
 };
 
 function detectWalletBrandKey(name) {
@@ -91,10 +99,16 @@ function detectWalletBrandKey(name) {
   if (n.includes('nagad') || n.includes('nagod') || n.includes('নগদ')) return 'nagad';
   if (n.includes('rocket') || n.includes('roket') || n.includes('রকেট')) return 'rocket';
   if (n.includes('upay') || n.includes('উপায়')) return 'upay';
-  if (startsWord('tap') || n.includes('ট্যাপ')) return 'tap';
+  if (n.includes('cellfin') || n.includes('cell fin')) return 'cellfin';
+  if (n.includes('taptap') || startsWord('tap') || n.includes('ট্যাপ')) return 'tap';
   if (n.includes('mcash') || n.includes('এমক্যাশ')) return 'mcash';
+  if (n.includes('ok wallet') || n.includes('okwallet') || startsWord('ok') || n.includes('ওকে ওয়ালেট')) return 'ok';
   if (n.includes('cash') || n.includes('ক্যাশ')) return 'cash';
   if (startsWord('dbbl') || n.includes('dutch') || n.includes('ডাচ')) return 'dbbl';
+  if (n.includes('eastern') || startsWord('ebl') || n.includes('ইস্টার্ন')) return 'ebl';
+  if (n.includes('asia') || n.includes('এশিয়া')) return 'asia';
+  if (n.includes('mtb') || n.includes('mutual trust') || n.includes('মিউচুয়াল')) return 'mtb';
+  if (n.includes('standard chartered') || n.includes('chartered') || startsWord('scb') || n.includes('স্ট্যান্ডার্ড')) return 'scb';
   if (n.includes('islami') || startsWord('ibbl') || n.includes('ইসলামী')) return 'ibbl';
   if (startsWord('city') || n.includes('সিটি')) return 'city';
   if (startsWord('brac') || n.includes('ব্র্যাক')) return 'brac';
@@ -131,7 +145,7 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
 
 
 // ============================================
-// 📌 সেকশন ০৩: ওয়ালেট স্লাইডার CSS ইনজেক্ট
+// 📌 সেকশন ০৩: ওয়ালেট স্লাইডার CSS
 // ============================================
 (function injectWalletSliderCSS() {
   if (document.getElementById('wallet-slider-style')) return;
@@ -143,7 +157,7 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       max-width: 360px;
       position: relative;
       overflow: hidden;
-      border-radius: 28px;
+      border-radius: 18px;
       touch-action: pan-y;
       user-select: none;
       cursor: grab;
@@ -160,181 +174,228 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
 
     .wallet-card {
       min-width: 100%;
-      height: 230px;
-      border-radius: 28px;
-      padding: 22px 24px;
+      height: 220px;
+      border-radius: 18px;
+      padding: 20px 22px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       color: white;
       position: relative;
       overflow: hidden;
-      box-shadow: 0 20px 35px -8px rgba(0, 0, 0, 0.6), 0 8px 12px -4px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 10px 22px rgba(15, 23, 42, 0.14);
       flex-shrink: 0;
       box-sizing: border-box;
     }
-    .wallet-card::before {
-      content: '';
+    .wallet-card::before,
+    .wallet-card::after {
+      content: "";
       position: absolute;
-      top: -50%; left: -20%;
-      width: 150%; height: 150%;
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.25) 0%, transparent 70%);
-      transform: rotate(25deg);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.09);
       pointer-events: none;
     }
-    
-    .wallet-card.card-bkash { background: linear-gradient(135deg, #e2136e 0%, #b00b57 100%); } 
-    .wallet-card.card-nagad { background: linear-gradient(135deg, #f7941d 0%, #d97800 100%); } 
-    .wallet-card.card-rocket { background: linear-gradient(135deg, #8b2d8b 0%, #5c1d5c 100%); } 
-    .wallet-card.card-cash { background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); } 
-    .wallet-card.card-ibbl { background: linear-gradient(135deg, #047857 0%, #064e3b 100%); } 
-    .wallet-card.card-city { background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%); } 
-    .wallet-card.card-dbbl { background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%); } 
-    .wallet-card.card-upay { background: linear-gradient(135deg, #ff6b00 0%, #cc5500 100%); } 
-    .wallet-card.card-tap { background: linear-gradient(135deg, #004c97 0%, #002f5e 100%); } 
-    .wallet-card.card-mcash { background: linear-gradient(135deg, #008080 0%, #005959 100%); } 
-    .wallet-card.card-brac { background: linear-gradient(135deg, #004a99 0%, #003366 100%); } 
-    .wallet-card.card-sibl { background: linear-gradient(135deg, #007b3e 0%, #004d26 100%); } 
-    .wallet-card.card-ucb { background: linear-gradient(135deg, #e31837 0%, #a61227 100%); } 
-    .wallet-card.card-agrani { background: linear-gradient(135deg, #00509e 0%, #003366 100%); } 
-    .wallet-card.card-janata { background: linear-gradient(135deg, #c8102e 0%, #8c0b20 100%); } 
-    .wallet-card.card-sonali { background: linear-gradient(135deg, #0033cc 0%, #001a66 100%); } 
-    .wallet-card.card-rupali { background: linear-gradient(135deg, #00a651 0%, #007336 100%); } 
-    .wallet-card.card-pubali { background: linear-gradient(135deg, #f7941d 0%, #b86b0b 100%); } 
-    .wallet-card.card-prime { background: linear-gradient(135deg, #e31e24 0%, #a61419 100%); } 
-    .wallet-card.card-bank { background: linear-gradient(135deg, #0f766e 0%, #115e59 100%); } 
+    .wallet-card::before {
+      top: -40px; right: -35px;
+      width: 145px; height: 145px;
+    }
+    .wallet-card::after {
+      bottom: -65px; left: -20px;
+      width: 125px; height: 125px;
+    }
 
-    .wallet-card.card-purple { background: linear-gradient(135deg, #a855f7, #7e22ce); }
-    .wallet-card.card-pink   { background: linear-gradient(135deg, #ec4899, #be185d); }
-    .wallet-card.card-amber  { background: linear-gradient(135deg, #f59e0b, #b45309); }
-    .wallet-card.card-lime   { background: linear-gradient(135deg, #84cc16, #4d7c0f); }
-    .wallet-card.card-teal   { background: linear-gradient(135deg, #14b8a6, #0f766e); }
-    .wallet-card.card-cyan   { background: linear-gradient(135deg, #06b6d4, #0e7490); }
-    .wallet-card.card-indigo { background: linear-gradient(135deg, #6366f1, #4338ca); }
-    .wallet-card.card-rose   { background: linear-gradient(135deg, #f43f5e, #be123c); }
-    .wallet-card.card-slate  { background: linear-gradient(135deg, #64748b, #334155); }
+    .wallet-card.card-bkash   { background: linear-gradient(135deg, #e2136e, #9e0b4c); }
+    .wallet-card.card-nagad   { background: linear-gradient(135deg, #f7941d, #ed1c24); }
+    .wallet-card.card-rocket  { background: linear-gradient(135deg, #8c3494, #521859); }
+    .wallet-card.card-upay    { background: linear-gradient(135deg, #0054a6, #f59e0b); }
+    .wallet-card.card-cellfin { background: linear-gradient(135deg, #008751, #0ea5e9); }
+    .wallet-card.card-tap     { background: linear-gradient(135deg, #059669, #064e3b); }
+    .wallet-card.card-mcash   { background: linear-gradient(135deg, #16a34a, #14532d); }
+    .wallet-card.card-ok      { background: linear-gradient(135deg, #ea580c, #1e3a8a); }
+    .wallet-card.card-cash    { background: linear-gradient(135deg, #16a34a, #15803d); }
+    .wallet-card.card-dbbl    { background: linear-gradient(135deg, #004b8d, #008542); }
+    .wallet-card.card-ebl     { background: linear-gradient(135deg, #0066b3, #0c2945); }
+    .wallet-card.card-asia    { background: linear-gradient(135deg, #1e3a8a, #dc2626); }
+    .wallet-card.card-mtb     { background: linear-gradient(135deg, #15803d, #991b1b); }
+    .wallet-card.card-scb     { background: linear-gradient(135deg, #0072aa, #21aa47); }
+    .wallet-card.card-ibbl    { background: linear-gradient(135deg, #007a3d, #004d26); }
+    .wallet-card.card-city    { background: linear-gradient(135deg, #c8102e, #1e293b); }
+    .wallet-card.card-brac    { background: linear-gradient(135deg, #00549a, #002d56); }
+    .wallet-card.card-sibl    { background: linear-gradient(135deg, #007b3e, #004d26); }
+    .wallet-card.card-ucb     { background: linear-gradient(135deg, #e31837, #a61227); }
+    .wallet-card.card-agrani  { background: linear-gradient(135deg, #00509e, #003366); }
+    .wallet-card.card-janata  { background: linear-gradient(135deg, #c8102e, #8c0b20); }
+    .wallet-card.card-sonali  { background: linear-gradient(135deg, #1d4ed8, #b45309); }
+    .wallet-card.card-rupali  { background: linear-gradient(135deg, #00a651, #007336); }
+    .wallet-card.card-pubali  { background: linear-gradient(135deg, #f7941d, #b86b0b); }
+    .wallet-card.card-prime   { background: linear-gradient(135deg, #0284c7, #0f172a); }
+    .wallet-card.card-bank    { background: linear-gradient(135deg, #0f766e, #115e59); }
+
+    .wallet-card.card-purple  { background: linear-gradient(135deg, #a855f7, #7e22ce); }
+    .wallet-card.card-pink    { background: linear-gradient(135deg, #ec4899, #be185d); }
+    .wallet-card.card-amber   { background: linear-gradient(135deg, #f59e0b, #b45309); }
+    .wallet-card.card-lime    { background: linear-gradient(135deg, #84cc16, #4d7c0f); }
+    .wallet-card.card-teal    { background: linear-gradient(135deg, #14b8a6, #0f766e); }
+    .wallet-card.card-cyan    { background: linear-gradient(135deg, #06b6d4, #0e7490); }
+    .wallet-card.card-indigo  { background: linear-gradient(135deg, #6366f1, #4338ca); }
+    .wallet-card.card-rose    { background: linear-gradient(135deg, #f43f5e, #be123c); }
+    .wallet-card.card-slate   { background: linear-gradient(135deg, #64748b, #334155); }
 
     .wallet-card.card-total {
       background: linear-gradient(135deg, #6366f1 0%, #4338ca 50%, #312e81 100%);
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.25);
     }
+
     .wallet-card.wallet-card-loading,
     .wallet-card.wallet-card-empty {
       background: linear-gradient(135deg, #374151 0%, #1f2937 100%);
       border: 1px solid rgba(255, 255, 255, 0.15);
     }
-
-    .wallet-card .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      position: relative;
-      z-index: 1;
+    .wallet-card.wallet-card-loading::before,
+    .wallet-card.wallet-card-loading::after,
+    .wallet-card.wallet-card-empty::before,
+    .wallet-card.wallet-card-empty::after {
+      display: none;
     }
+
     .wallet-card .chip {
-      width: 42px; height: 32px;
+      width: 40px;
+      height: 30px;
       background: linear-gradient(145deg, #e6c27a, #b89b4b);
-      border-radius: 8px;
+      border-radius: 6px;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.2), 0 2px 5px rgba(0, 0, 0, 0.2);
+      box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.2), 0 2px 5px rgba(0, 0, 0, 0.25);
+      position: relative;
+      flex-shrink: 0;
+    }
+    .wallet-card .chip::before {
+      content: '';
+      position: absolute;
+      width: 100%;
+      height: 1px;
+      background: rgba(0, 0, 0, 0.2);
+      top: 50%;
+      transform: translateY(-50%);
     }
     .wallet-card .chip::after {
       content: '';
-      width: 26px; height: 18px;
-      border: 1px solid rgba(0, 0, 0, 0.2);
-      border-radius: 4px;
+      width: 24px;
+      height: 16px;
+      border: 1px solid rgba(0, 0, 0, 0.25);
+      border-radius: 3px;
       background: repeating-linear-gradient(45deg, #c9a84b, #c9a84b 3px, #e6c27a 3px, #e6c27a 6px);
     }
-    .wallet-card .brand {
+
+    .wallet-card .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: relative;
+      z-index: 2;
+      gap: 10px;
+    }
+    .wallet-card .brand-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 22px;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .wallet-card .brand-name {
+      font-size: 17px;
       font-weight: 800;
-      letter-spacing: -0.5px;
+      letter-spacing: -0.3px;
       text-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-      max-width: 60%;
-      overflow: hidden;
       white-space: nowrap;
+      overflow: hidden;
       text-overflow: ellipsis;
     }
-    .wallet-card .bkash-brand { font-style: italic; }
-    .wallet-card .nagad-brand { font-style: normal; text-transform: lowercase; }
-    .wallet-card .total-brand { font-size: 18px; }
+    .wallet-card .tag {
+      font-size: 9px;
+      background: rgba(255, 255, 255, 0.22);
+      padding: 4px 9px;
+      border-radius: 20px;
+      font-weight: 700;
+      white-space: nowrap;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      flex-shrink: 0;
+    }
 
-    .wallet-card .balance-section {
+    .wallet-card .card-middle {
       position: relative;
-      z-index: 1;
+      z-index: 2;
       margin: 4px 0;
     }
     .wallet-card .balance-label {
-      font-size: 10px;
-      letter-spacing: 1.5px;
+      font-size: 9px;
+      letter-spacing: 1.2px;
       opacity: 0.85;
       text-transform: uppercase;
-      margin-bottom: 4px;
-      font-weight: 500;
+      margin-bottom: 3px;
+      font-weight: 600;
     }
     .wallet-card .balance-amount {
-      font-size: 32px;
+      font-size: 24px;
       font-weight: 800;
       letter-spacing: -0.5px;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
       display: flex;
       align-items: baseline;
-      gap: 6px;
+      gap: 5px;
+      line-height: 1.1;
     }
     .wallet-card .balance-amount .currency {
-      font-size: 18px;
+      font-size: 14px;
       font-weight: 600;
       opacity: 0.9;
     }
-    .wallet-card .card-number {
-      font-size: 15px;
-      letter-spacing: 2px;
-      font-weight: 600;
-      font-family: 'Courier New', monospace;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-      margin: 6px 0 4px;
-      word-spacing: 6px;
-      opacity: 0.95;
-      position: relative;
-      z-index: 1;
-    }
-    .wallet-card .card-bottom {
+
+    .wallet-card .card-footer {
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
-      font-size: 12px;
-      opacity: 0.95;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
       position: relative;
-      z-index: 1;
+      z-index: 2;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
     }
-    .wallet-card .card-holder { display: flex; flex-direction: column; max-width: 60%; }
+    .wallet-card .account-info,
+    .wallet-card .holder-info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .wallet-card .account-info { flex: 1; }
+    .wallet-card .holder-info { flex-shrink: 0; text-align: right; }
     .wallet-card .label {
-      font-size: 9px;
+      font-size: 8px;
       letter-spacing: 1px;
-      opacity: 0.8;
+      opacity: 0.75;
       text-transform: uppercase;
       margin-bottom: 2px;
     }
-    .wallet-card .value {
-      font-size: 13px;
+    .wallet-card .account-number {
+      font-size: 12px;
       font-weight: 600;
       letter-spacing: 0.5px;
+      font-family: 'Courier New', monospace;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .wallet-card .expiry {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
+    .wallet-card .holder-name {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 130px;
     }
-    .wallet-card .expiry .value { font-size: 13px; font-weight: 600; }
 
     .wallet-slider-dots {
       display: flex;
@@ -343,7 +404,8 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       justify-content: center;
     }
     .wallet-slider-dot {
-      width: 9px; height: 9px;
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.25);
       transition: all 0.3s ease;
@@ -356,10 +418,90 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
     }
 
     @media (max-width: 400px) {
-      .wallet-card { height: 220px; padding: 18px 20px; }
-      .wallet-card .balance-amount { font-size: 28px; }
-      .wallet-card .card-number { font-size: 13px; }
-      .wallet-card .brand { font-size: 20px; }
+      .wallet-card { height: 210px; padding: 18px 20px; }
+      .wallet-card .balance-amount { font-size: 22px; }
+      .wallet-card .brand-name { font-size: 15px; }
+      .wallet-card .account-number { font-size: 11px; }
+      .wallet-card .holder-name { font-size: 10px; }
+      .wallet-card .chip { width: 36px; height: 28px; }
+      .wallet-card .tag { font-size: 8px; padding: 3px 7px; }
+    }
+  `;
+  document.head.appendChild(style);
+})();
+
+
+// ============================================
+// 📌 সেকশন ০৩.৫: 2-Card Summary CSS (responsive)
+// ============================================
+(function injectTwoCardSummaryCSS() {
+  if (document.getElementById('two-card-summary-style')) return;
+  const style = document.createElement('style');
+  style.id = 'two-card-summary-style';
+  style.textContent = `
+    #summary.summary-container {
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 20px;
+    }
+    #summary .summary-card {
+      padding: 22px 24px;
+      min-height: 130px;
+    }
+    #summary .summary-icon-bg {
+      width: 56px; height: 56px; font-size: 1.7rem;
+    }
+    #summary .card-top {
+      gap: 18px;
+    }
+    #summary .card-info h3 {
+      font-size: 0.9rem;
+    }
+    #summary .card-info p {
+      font-size: 1.9rem;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+      line-height: 1.2;
+    }
+    #summary .trend {
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 768px) {
+      #summary.summary-container {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      #summary .summary-card {
+        padding: 12px 10px;
+        min-height: 100px;
+      }
+      #summary .summary-icon-bg {
+        width: 36px; height: 36px; font-size: 1rem;
+      }
+      #summary .card-top { gap: 10px; }
+      #summary .card-info h3 { font-size: 0.7rem; }
+      #summary .card-info p { font-size: 1.05rem; }
+      #summary .trend { font-size: 0.65rem; }
+    }
+
+    @media (max-width: 480px) {
+      #summary.summary-container {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 8px;
+      }
+      #summary .summary-card {
+        padding: 10px 8px;
+        min-height: 90px;
+      }
+      #summary .summary-icon-bg {
+        width: 30px; height: 30px; font-size: 0.85rem;
+      }
+      #summary .card-top { gap: 8px; }
+      #summary .card-info h3 { font-size: 0.62rem; }
+      #summary .card-info p { font-size: 0.9rem; }
+      #summary .trend { font-size: 0.55rem; }
     }
   `;
   document.head.appendChild(style);
@@ -396,7 +538,7 @@ function isDashboardVisible() {
 
 
 // ============================================
-// 📌 সেকশন ০৫: লোন কার্ড CSS ইনজেক্ট
+// 📌 সেকশন ০৫: লোন কার্ড CSS
 // ============================================
 (function injectLoanCardCSS() {
   if (document.getElementById('loan-card-style')) return;
@@ -456,7 +598,7 @@ function isDashboardVisible() {
 
 
 // ============================================
-// 📌 সেকশন ০৫.৫: Line Chart Card CSS (Responsive)
+// 📌 সেকশন ০৫.৫: Line Chart Card CSS
 // ============================================
 (function injectLineChartCardCSS() {
   if (document.getElementById('line-chart-card-style')) return;
@@ -496,10 +638,10 @@ function loadDashboardSummary() {
   cleanupDashboard();
   walletSliderState.currentIndex = 0;
 
-  // ─── ৬.১) HTML skeleton ───
   content.innerHTML = `
     <h2 class="titel">ড্যাশবোর্ড</h2>
 
+    <!-- ✅ শুধু ২টি কার্ড: আয় + ব্যয় -->
     <div id="summary" class="summary-container">
       <div class="summary-card income">
         <div class="card-top">
@@ -519,17 +661,6 @@ function loadDashboardSummary() {
             <h3>মোট ব্যয়</h3>
             <p><span id="totalExpense">০</span> ৳</p>
             <div class="trend up"><i class="fas fa-caret-up"></i> <span id="trendExpense">0%</span></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="summary-card balance">
-        <div class="card-top">
-          <div class="summary-icon-bg"><i class="fas fa-wallet"></i></div>
-          <div class="card-info">
-            <h3>বর্তমান ব্যালেন্স</h3>
-            <p><span id="balance">০</span> ৳</p>
-            <div class="trend up"><i class="fas fa-caret-up"></i> <span id="trendBalance">0%</span></div>
           </div>
         </div>
       </div>
@@ -586,7 +717,6 @@ function loadDashboardSummary() {
   const db = firebase.firestore();
   const userRef = db.collection("users").doc(currentUser.uid);
 
-  // ─── ৬.৩) ইউজার নাম ───
   db.collection('users').doc(currentUser.uid).get()
     .then(doc => {
       if (doc.exists && doc.data() && doc.data().name) {
@@ -602,7 +732,6 @@ function loadDashboardSummary() {
 
   loadWalletCards(db, currentUser.uid);
 
-  // ─── ৬.৫) user doc listener ───
   unsubUserDoc = userRef.onSnapshot(userDoc => {
     if (!isDashboardVisible()) { cleanupDashboard(); return; }
     const userData = userDoc.data() || {};
@@ -697,7 +826,13 @@ function loadWalletCards(db, uid) {
         allWalletData.push({ id: doc.id, ...doc.data() });
       });
 
-      allWalletData.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
+      // ✅ Balance অনুযায়ী sort (বেশি টাকা আগে)
+      allWalletData.sort((a, b) => {
+        const balDiff = (Number(b.balance) || 0) - (Number(a.balance) || 0);
+        if (balDiff !== 0) return balDiff;
+        return (a.name || '').localeCompare(b.name || '', 'bn-BD');
+      });
+
       rerenderWalletCards();
 
     }, err => {
@@ -786,38 +921,57 @@ function rerenderWalletCards() {
   restartWalletAutoSlide();
 }
 
+// ─── First-letter Capital helper ───
+function capitalizeFirst(s) {
+  const str = String(s || '').trim();
+  if (!str) return '';
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+// ─── Brand detect ───
 function detectWalletBrand(name, id, index) {
   const key = detectWalletBrandKey(name);
 
   const cssClassMap = {
-    bkash:  { class: 'card-bkash',  brand: 'bKash',       brandClass: 'bkash-brand',  icon: 'fa-mobile-alt' },
-    nagad:  { class: 'card-nagad',  brand: 'Nagad',       brandClass: 'nagad-brand',  icon: 'fa-mobile-alt' },
-    rocket: { class: 'card-rocket', brand: 'Rocket',      brandClass: 'rocket-brand', icon: 'fa-mobile-alt' },
-    upay:   { class: 'card-upay',   brand: 'Upay',        brandClass: 'upay-brand',   icon: 'fa-mobile-alt' },
-    tap:    { class: 'card-tap',    brand: 'Tap',         brandClass: 'tap-brand',    icon: 'fa-mobile-alt' },
-    mcash:  { class: 'card-mcash',  brand: 'mCash',       brandClass: 'default-brand',icon: 'fa-mobile-alt' },
-    cash:   { class: 'card-cash',   brand: 'Cash',        brandClass: 'cash-brand',   icon: 'fa-money-bill-wave' },
-    dbbl:   { class: 'card-dbbl',   brand: 'DBBL',        brandClass: 'default-brand',icon: 'fa-university' },
-    ibbl:   { class: 'card-ibbl',   brand: 'IBBL',        brandClass: 'default-brand',icon: 'fa-university' },
-    city:   { class: 'card-city',   brand: 'City Bank',   brandClass: 'default-brand',icon: 'fa-university' },
-    brac:   { class: 'card-brac',   brand: 'BRAC Bank',   brandClass: 'default-brand',icon: 'fa-university' },
-    sibl:   { class: 'card-sibl',   brand: 'SIBL',        brandClass: 'default-brand',icon: 'fa-university' },
-    ucb:    { class: 'card-ucb',    brand: 'UCB',         brandClass: 'default-brand',icon: 'fa-university' },
-    agrani: { class: 'card-agrani', brand: 'Agrani Bank', brandClass: 'default-brand',icon: 'fa-university' },
-    janata: { class: 'card-janata', brand: 'Janata Bank', brandClass: 'default-brand',icon: 'fa-university' },
-    sonali: { class: 'card-sonali', brand: 'Sonali Bank', brandClass: 'default-brand',icon: 'fa-university' },
-    rupali: { class: 'card-rupali', brand: 'Rupali Bank', brandClass: 'default-brand',icon: 'fa-university' },
-    pubali: { class: 'card-pubali', brand: 'Pubali Bank', brandClass: 'default-brand',icon: 'fa-university' },
-    prime:  { class: 'card-prime',  brand: 'Prime Bank',  brandClass: 'default-brand',icon: 'fa-university' },
-    bank:   { class: 'card-bank',   brand: name || 'Bank',brandClass: 'default-brand',icon: 'fa-university' }
+    bkash:   { class: 'card-bkash',   brand: 'BKash',       tag: 'MFS Wallet' },
+    nagad:   { class: 'card-nagad',   brand: 'Nagad',       tag: 'MFS Wallet' },
+    rocket:  { class: 'card-rocket',  brand: 'Rocket',      tag: 'DBBL MFS' },
+    upay:    { class: 'card-upay',    brand: 'Upay',        tag: 'UCB Fintech' },
+    cellfin: { class: 'card-cellfin', brand: 'CellFin',     tag: 'IBBL Digital' },
+    tap:     { class: 'card-tap',     brand: 'Tap',         tag: 'Trust Axiata' },
+    mcash:   { class: 'card-mcash',   brand: 'MCash',       tag: 'IBBL MFS' },
+    ok:      { class: 'card-ok',      brand: 'OK Wallet',   tag: 'ONE Bank' },
+    cash:    { class: 'card-cash',    brand: 'Cash',        tag: 'Cash' },
+    dbbl:    { class: 'card-dbbl',    brand: 'DBBL',               tag: 'NexusPay' },
+    ebl:     { class: 'card-ebl',     brand: 'Eastern Bank',       tag: 'Skybanking' },
+    asia:    { class: 'card-asia',    brand: 'Bank Asia',          tag: 'SMART App' },
+    mtb:     { class: 'card-mtb',     brand: 'MTB',                tag: 'MTB Neo' },
+    scb:     { class: 'card-scb',     brand: 'Standard Chartered', tag: 'SC Mobile' },
+    ibbl:    { class: 'card-ibbl',    brand: 'IBBL',               tag: 'Mudaraba' },
+    city:    { class: 'card-city',    brand: 'City Bank',          tag: 'Citytouch' },
+    brac:    { class: 'card-brac',    brand: 'BRAC Bank',          tag: 'Astha' },
+    sibl:    { class: 'card-sibl',    brand: 'SIBL',               tag: 'Bank' },
+    ucb:     { class: 'card-ucb',     brand: 'UCB',                tag: 'Bank' },
+    agrani:  { class: 'card-agrani',  brand: 'Agrani Bank',        tag: 'State Bank' },
+    janata:  { class: 'card-janata',  brand: 'Janata Bank',        tag: 'State Bank' },
+    sonali:  { class: 'card-sonali',  brand: 'Sonali Bank',        tag: 'State Bank' },
+    rupali:  { class: 'card-rupali',  brand: 'Rupali Bank',        tag: 'State Bank' },
+    pubali:  { class: 'card-pubali',  brand: 'Pubali Bank',        tag: 'Bank' },
+    prime:   { class: 'card-prime',   brand: 'Prime Bank',         tag: 'MyPrime' },
+    bank:    { class: 'card-bank',    brand: capitalizeFirst(name) || 'Bank', tag: 'Bank' }
   };
 
   if (key && cssClassMap[key]) return cssClassMap[key];
 
   const colors = ['card-purple', 'card-pink', 'card-amber', 'card-lime', 'card-teal', 'card-slate', 'card-cyan', 'card-indigo', 'card-rose'];
-  return { class: colors[(index || 0) % colors.length], brand: name || 'Wallet', brandClass: 'default-brand', icon: 'fa-wallet' };
+  return {
+    class: colors[(index || 0) % colors.length],
+    brand: capitalizeFirst(name) || 'Wallet',
+    tag: 'Wallet'
+  };
 }
 
+// ─── Wallet Card HTML ───
 function buildWalletCardHtml(w, userName, index) {
   const brand = detectWalletBrand(w.name, w.id, index);
   const bal = Number(w.balance) || 0;
@@ -827,15 +981,15 @@ function buildWalletCardHtml(w, userName, index) {
 
   return `
     <div class="wallet-card ${brand.class}">
-      <div class="card-top">
-        <div class="chip"></div>
-        <div class="brand ${brand.brandClass}">
-          <i class="fas ${brand.icon}" style="font-size:20px;margin-right:4px;"></i>
-          <span>${escapeHtml(brand.brand)}</span>
+      <div class="card-header">
+        <div class="brand-row">
+          <div class="chip"></div>
+          <div class="brand-name">${escapeHtml(brand.brand)}</div>
         </div>
+        <span class="tag">${escapeHtml(brand.tag || 'ওয়ালেট')}</span>
       </div>
 
-      <div class="balance-section">
+      <div class="card-middle">
         <div class="balance-label">বর্তমান ব্যালেন্স</div>
         <div class="balance-amount">
           <span class="currency">৳</span>
@@ -843,58 +997,96 @@ function buildWalletCardHtml(w, userName, index) {
         </div>
       </div>
 
-      <div class="card-number" style="${accountNo ? '' : 'opacity:0.5;font-size:13px;'}">
-        ${escapeHtml(displayNo)}
-      </div>
-
-      <div class="card-bottom">
-        <div class="card-holder">
-          <span class="label">কার্ড হোল্ডার</span>
-          <span class="value">${escapeHtml(userName).toUpperCase()}</span>
+      <div class="card-footer">
+        <div class="account-info">
+          <span class="label">অ্যাকাউন্ট</span>
+          <span class="account-number" style="${accountNo ? '' : 'opacity:0.5;font-size:11px;'}">${escapeHtml(displayNo)}</span>
         </div>
-        <div class="expiry">
-          <span class="label">ওয়ালেট</span>
-          <span class="value">${escapeHtml(w.name || '—')}</span>
+        <div class="holder-info">
+          <span class="label">কার্ড হোল্ডার</span>
+          <span class="holder-name">${escapeHtml(userName).toUpperCase()}</span>
         </div>
       </div>
     </div>
   `;
 }
 
+// ─── Total Card HTML (✅ % সহ) ───
 function buildTotalCardHtml(total, userName) {
+  const pct = Number(window._currentBalancePercent) || 0;
+  const pctMeta = _getPctMeta(pct);
+
   return `
     <div class="wallet-card card-total">
-      <div class="card-top">
-        <div class="chip"></div>
-        <div class="brand total-brand">
-          <i class="fas fa-coins" style="font-size:20px;margin-right:4px;"></i>
-          <span>মোট ব্যালেন্স</span>
+      <div class="card-header">
+        <div class="brand-row">
+          <div class="chip"></div>
+          <div class="brand-name">মোট ব্যালেন্স</div>
         </div>
+        <span class="tag">মোট</span>
       </div>
 
-      <div class="balance-section">
+      <div class="card-middle">
         <div class="balance-label">সব ওয়ালেটের সমষ্টি</div>
         <div class="balance-amount">
           <span class="currency">৳</span>
           <span>${toBanglaNumber(total)}</span>
         </div>
-      </div>
-
-      <div class="card-number" style="opacity:0.9;">
-        ${toBanglaNumber(allWalletData.length)} টি ওয়ালেট
-      </div>
-
-      <div class="card-bottom">
-        <div class="card-holder">
-          <span class="label">কার্ড হোল্ডার</span>
-          <span class="value">${escapeHtml(userName).toUpperCase()}</span>
+        <div id="totalCardPct" style="
+          display: inline-flex; align-items: center; gap: 4px;
+          margin-top: 5px; padding: 3px 9px;
+          background: ${pctMeta.color}25;
+          border: 1px solid ${pctMeta.color}55;
+          border-radius: 6px;
+          font-size: 10px; font-weight: 700;
+          color: ${pctMeta.color};
+          white-space: nowrap;
+        ">
+          <i class="fas ${pctMeta.icon}" style="font-size:9px;"></i>
+          <span>${pctMeta.text}</span>
+          <span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>
         </div>
-        <div class="expiry">
-          <span class="label">মোট</span>
-          <span class="value">${toBanglaNumber(Math.floor(total))} ৳</span>
+      </div>
+
+      <div class="card-footer">
+        <div class="account-info">
+          <span class="label">ওয়ালেট</span>
+          <span class="account-number">${toBanglaNumber(allWalletData.length)} টি</span>
+        </div>
+        <div class="holder-info">
+          <span class="label">কার্ড হোল্ডার</span>
+          <span class="holder-name">${escapeHtml(userName).toUpperCase()}</span>
         </div>
       </div>
     </div>
+  `;
+}
+
+// ─── % meta helper ───
+function _getPctMeta(pct) {
+  pct = Number(pct) || 0;
+  const isUp = pct > 0;
+  const isDown = pct < 0;
+  const color = isUp ? '#10b981' : isDown ? '#ef4444' : '#94a3b8';
+  const icon = isUp ? 'fa-caret-up' : isDown ? 'fa-caret-down' : 'fa-minus';
+  const sign = pct > 0 ? '+' : '';
+  const text = `${sign}${toBanglaNumber(pct)}%`;
+  return { color, icon, text };
+}
+
+// ─── Total card-এর % live update ───
+function updateTotalCardPct(pct) {
+  const el = document.getElementById('totalCardPct');
+  if (!el) return;
+
+  const meta = _getPctMeta(pct);
+  el.style.background = `${meta.color}25`;
+  el.style.borderColor = `${meta.color}55`;
+  el.style.color = meta.color;
+  el.innerHTML = `
+    <i class="fas ${meta.icon}" style="font-size:9px;"></i>
+    <span>${meta.text}</span>
+    <span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>
   `;
 }
 
@@ -970,6 +1162,7 @@ function stopWalletAutoSlide() {
   }
 }
 
+// ✅ ১২ সেকেন্ডে slider change
 function restartWalletAutoSlide() {
   stopWalletAutoSlide();
   if (walletSliderState.totalSlides <= 1) return;
@@ -977,7 +1170,7 @@ function restartWalletAutoSlide() {
     if (!isDashboardVisible()) { stopWalletAutoSlide(); return; }
     const next = (walletSliderState.currentIndex + 1) % walletSliderState.totalSlides;
     goToWalletSlide(next);
-  }, 4500);
+  }, 12000);  // ← 4.5s থেকে 12s
 }
 
 
@@ -991,9 +1184,15 @@ function calculateTotalPercentages(totalIncome, totalExpense, balance) {
     expensePercent = Math.min(Math.round((totalExpense / totalIncome) * 100), 999);
     balancePercent = Math.round((balance / totalIncome) * 100);
   }
+
+  // ✅ Global storage (total card-এ ব্যবহার হবে)
+  window._currentBalancePercent = balancePercent;
+
   updateTrendUI('trendIncome', incomePercent, 'income');
   updateTrendUI('trendExpense', expensePercent, 'expense');
-  updateTrendUI('trendBalance', balancePercent, 'balance');
+
+  // ✅ Total card-এর % live update
+  updateTotalCardPct(balancePercent);
 }
 
 function updateTrendUI(elementId, trendValue, type) {
@@ -1040,7 +1239,7 @@ function getColor(rate) {
 
 
 // ============================================
-// 📌 সেকশন ১০: সেভিংস গেজ চার্ট
+// 📌 সেকশন ১০: সেভিংস গেজ
 // ============================================
 let savingTrendGaugeInstance = null;
 function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
@@ -1251,7 +1450,7 @@ function renderLoanCard(totalTaken, totalRepaid) {
 
 
 // ============================================
-// 📌 সেকশন ১৫: infoBox Plugin (লাইন চার্টের তথ্য বক্স)
+// 📌 সেকশন ১৫: infoBox Plugin
 // ============================================
 const infoBoxPlugin = {
   id: 'infoBox',
@@ -1280,7 +1479,7 @@ const infoBoxPlugin = {
 
 
 // ============================================
-// 📌 সেকশন ১৬: লাইন চার্ট (বড় plot area)
+// 📌 সেকশন ১৬: লাইন চার্ট
 // ============================================
 let lineChartInstance = null;
 function drawLineChart(dateData) {
@@ -1330,9 +1529,7 @@ function drawLineChart(dateData) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      layout: {
-        padding: { top: 4, right: 6, bottom: 0, left: 0 }
-      },
+      layout: { padding: { top: 4, right: 6, bottom: 0, left: 0 } },
       interaction: { mode: 'nearest', axis: 'x', intersect: false },
       plugins: {
         tooltip: {
@@ -1358,13 +1555,7 @@ function drawLineChart(dateData) {
       scales: {
         x: {
           grid: { display: false },
-          ticks: {
-            color: '#ffffff',
-            font: { size: 10 },
-            maxRotation: 0,
-            autoSkip: true,
-            maxTicksLimit: 6
-          }
+          ticks: { color: '#ffffff', font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }
         },
         y: {
           beginAtZero: true,
