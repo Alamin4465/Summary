@@ -1,38 +1,9 @@
 // ============================================
-// from.js — সম্পূর্ণ (Realtime + Loan Fix + 3টি ফিক্স)
-// ✅ ওয়ালেট ব্যালেন্স দশমিকের পর ঠিক ২ ডিজিট (সব জায়গায়)
-// ✅ লেনদেন সেভের পর সাইডবারের সঞ্চয় স্ট্যাটাস রিফ্রেশ
-// ✅ transactions-এর জন্য একটাই লিসেনার (Firestore read ১/৩)
-// ✅ সেভের পর টাইপ আগের মতো থাকে ও ক্যাটেগরি লিস্ট মিলে থাকে
-// ✅ লোন নেম সিলেক্টে অপ্রয়োজনীয় Firestore reads বন্ধ (snapshot থেকে)
-// ✅ লোন সাবমিটের পর অটো dropdown refresh (realtime listener থেকে)
+// from.js — সম্পূর্ণ (Loan Repayment Fix)
+// ✅ Order-independent loan balance calculation
+// ✅ Paid-off loan নাম dropdown-এ আর দেখাবে না
+// ✅ সব ফিচার অপরিবর্তিত
 // ============================================
-//
-// সূচিপত্র:
-//  সেকশন ০১: গ্লোবাল ভ্যারিয়েবল ও লিসেনার হোল্ডার
-//  সেকশন ০২: লিসেনার ক্লিনআপ
-//  সেকশন ০৩: HTML এস্কেপ হেল্পার (XSS প্রতিরোধ)
-//  সেকশন ০৪: নিজস্ব alert ডায়ালগ (fallback)
-//  সেকশন ০৫: MAIN ENTRY — lonefrom()
-//     ৫.১  HTML skeleton (৩টি ট্যাব)
-//     ৫.২  Firestore রেফারেন্স + DOM এলিমেন্ট
-//     ৫.৩  স্ট্যাটাস মেসেজ হেল্পার
-//     ৫.৪  সংখ্যা ও তারিখ ফরম্যাটার
-//     ৫.৫  সময় ও তুলনা হেল্পার
-//     ৫.৬  ক্যাটেগরি লোড
-//     ৫.৭  ওয়ালেট লোড
-//     ৫.৮  লেনদেন রিয়েলটাইম লিসেনার (একটাই)
-//     ৫.৯  লেনদেন ফর্ম সাবমিট
-//     ৫.১০ সাম্প্রতিক লেনদেন টেবিল
-//     ৫.১১ লোন সেকশন — ডাইনামিক নাম ইনপুট/সিলেক্ট
-//     ৫.১২ লোন ফর্ম সাবমিট
-//     ৫.১৩ লোন টেবিল ও সারসংক্ষেপ
-//     ৫.১৪ ট্রান্সফার টেবিল
-//     ৫.১৫ ট্রান্সফার ফর্ম সাবমিট
-//     ৫.১৬ প্রাথমিক লোড
-//  সেকশন ০৬: ট্যাব সুইচার
-// ============================================
-
 
 // ============================================
 // 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল ও লিসেনার হোল্ডার
@@ -70,7 +41,7 @@ function escapeHtml(s) {
 
 
 // ============================================
-// 📌 সেকশন ০৪: নিজস্ব alert ডায়ালগ (fallback)
+// 📌 সেকশন ০৪: নিজস্ব alert ডায়ালগ
 // ============================================
 if (typeof window.customAlert !== "function") {
   window.customAlert = function (message) {
@@ -244,7 +215,6 @@ function lonefrom() {
     const loanSubmitBtn      = document.getElementById("loanSubmitBtn");
     const transferSubmitBtn  = document.getElementById("transferSubmitBtn");
 
-    // runtime state
     let allWallets = [];
     let lastTransactionsSnapshot = null;
 
@@ -282,7 +252,6 @@ function lonefrom() {
       return String(number).replace(/[0-9]/g, d => engToBn[d]);
     }
 
-    // ✅ টাকার অঙ্ক: দশমিকের পর ঠিক ২ ডিজিট, বাংলা সংখ্যায়
     function formatBanglaMoney(number) {
       let n = Number(number);
       if (!Number.isFinite(n)) n = 0;
@@ -378,7 +347,6 @@ function lonefrom() {
               const data = doc.data();
               allWallets.push({ id: doc.id, ...data });
 
-              // ✅ ব্যালেন্স দশমিকের পর ২ ডিজিট
               const label = `${data.name} (${formatBanglaMoney(data.balance)} ৳)`;
 
               const opt = document.createElement("option");
@@ -423,7 +391,6 @@ function lonefrom() {
 
     // --------------------------------------------
     // 📌 ৫.৮) লেনদেন রিয়েলটাইম লিসেনার (একটাই)
-    // ✅ snapshot আপডেট হলে loan dropdown-ও রিফ্রেশ (৫.১২-এর জন্য)
     // --------------------------------------------
     function loadTransactionsRealtime() {
       if (unsubFormsTransactions) { try { unsubFormsTransactions(); } catch (e) {} unsubFormsTransactions = null; }
@@ -434,14 +401,12 @@ function lonefrom() {
           renderTransactionsTable();
           renderLoans();
           renderTransfers();
-          // ✅ loan নেম dropdown snapshot থেকে auto-refresh
           if (typeof updateLoanNamesFromSnapshot === 'function') {
             updateLoanNamesFromSnapshot();
           }
         }, err => console.error("Transactions realtime error:", err));
     }
 
-    // placeholder — নিচে ৫.১১-এ define হবে
     let updateLoanNamesFromSnapshot = null;
 
 
@@ -488,14 +453,12 @@ function lonefrom() {
 
         await batch.commit();
 
-        // ফর্ম রিসেট — টাইপ আগের মতো রেখে ক্যাটেগরি লিস্ট মিলিয়ে দিই
         e.target.reset();
         typeSelect.value = type;
         loadCategories(type);
 
         setStatus("লেনদেন সংরক্ষিত হয়েছে ও ওয়ালেট ব্যালেন্স আপডেট হয়েছে");
 
-        // ✅ সাইডবারের সঞ্চয় স্ট্যাটাস রিফ্রেশ
         if (typeof checkTodaySavingFromTransactions === 'function') {
           checkTodaySavingFromTransactions(user.uid);
         }
@@ -509,7 +472,6 @@ function lonefrom() {
 
     // --------------------------------------------
     // 📌 ৫.১০) সাম্প্রতিক লেনদেন টেবিল (১৫টি)
-    // ✅ formatBanglaMoney ব্যবহার (২ দশমিক)
     // --------------------------------------------
     function renderTransactionsTable() {
       if (!lastTransactionsSnapshot) return;
@@ -562,7 +524,7 @@ function lonefrom() {
 
     // --------------------------------------------
     // 📌 ৫.১১) লোন সেকশন — ডাইনামিক নাম ইনপুট/সিলেক্ট
-    // ✅ Firestore read ছাড়াই lastTransactionsSnapshot থেকে হিসাব
+    // ✅ FIX: order-independent calculation
     // --------------------------------------------
     function renderLoanSection() {
       const container = document.getElementById('loanNameContainer');
@@ -619,13 +581,14 @@ function lonefrom() {
         nameSelect = null;
       }
 
-      // ✅ snapshot থেকে loan নাম বের করা (কোনো Firestore read নেই)
+      // ✅ FIXED: Order-independent loan balance calculation
+      // আগে: repayment আগে এলে skip হতো → fully repaid loan ও দেখাত
+      // এখন: loanBalance[d.name] || 0 → যেকোনো order-এ সঠিক ফল
       function updateLoanNames() {
         const val = typeSelectLoan.value;
         if (val === 'loan') {
           createNameInput();
         } else if (val === 'repayment') {
-          // snapshot না থাকলে অপেক্ষা — ৫.৮-এ onSnapshot আসলে auto-refresh হবে
           if (!lastTransactionsSnapshot) {
             createNameSelect([]);
             return;
@@ -636,15 +599,19 @@ function lonefrom() {
             const d = doc.data();
             if (!d.name) return;
 
+            const name = String(d.name).trim();
+            const amount = Number(d.amount) || 0;
+
             if (d.category === 'লোন গ্রহণ') {
-              loanBalance[d.name] = (loanBalance[d.name] || 0) + (Number(d.amount) || 0);
+              // ✅ || 0 — initialize if undefined
+              loanBalance[name] = (loanBalance[name] || 0) + amount;
             } else if (d.category === 'লোন পরিশোধ') {
-              if (loanBalance[d.name] !== undefined) {
-                loanBalance[d.name] -= (Number(d.amount) || 0);
-              }
+              // ✅ FIXED: Remove `!== undefined` check — order-independent
+              loanBalance[name] = (loanBalance[name] || 0) - amount;
             }
           });
 
+          // ✅ Only names with positive balance (> 0.004 — floating point safety)
           const remainingNames = Object.keys(loanBalance).filter(n => loanBalance[n] > 0.004);
           createNameSelect(remainingNames);
         } else {
@@ -652,9 +619,7 @@ function lonefrom() {
         }
       }
 
-      // ৫.৮ থেকে auto-refresh হবে
       updateLoanNamesFromSnapshot = () => {
-        // শুধু repayment mode-এ থাকলে রিফ্রেশ দরকার
         if (typeSelectLoan.value === 'repayment') {
           updateLoanNames();
         }
@@ -665,7 +630,6 @@ function lonefrom() {
 
       // --------------------------------------------
       // 📌 ৫.১২) লোন ফর্ম সাবমিট
-      // ✅ realtime listener (৫.৮) অটো dropdown refresh করবে
       // --------------------------------------------
       document.getElementById('loanForm').addEventListener('submit', async e => {
         e.preventDefault();
@@ -698,7 +662,6 @@ function lonefrom() {
           const entryType = (loanType === 'loan') ? 'income' : 'expense';
           const category = (loanType === 'loan') ? 'লোন গ্রহণ' : 'লোন পরিশোধ';
 
-          // লোন পরিশোধে ওয়ালেটের ব্যালেন্স চেক
           if (loanType === 'repayment') {
             const wallet = allWallets.find(w => w.id === walletId);
             if (wallet) {
@@ -726,7 +689,6 @@ function lonefrom() {
           amountInput.value = '';
           setLoanStatus("লোন এন্ট্রি সংরক্ষিত হয়েছে ✅");
 
-          // ✅ snapshot update হলে ৫.৮-এ updateLoanNamesFromSnapshot() auto call হবে
         } catch (err) {
           setLoanStatus("লোন এন্ট্রি সেভে সমস্যা: " + err.message, true);
         } finally {
@@ -740,7 +702,6 @@ function lonefrom() {
 
     // --------------------------------------------
     // 📌 ৫.১৩) লোন টেবিল ও সারসংক্ষেপ
-    // ✅ formatBanglaMoney ব্যবহার (২ দশমিক)
     // --------------------------------------------
     function renderLoans() {
       if (!lastTransactionsSnapshot) return;
@@ -781,7 +742,6 @@ function lonefrom() {
         tbody.appendChild(tr);
       });
 
-      // লোন সারসংক্ষেপ
       const summaryDiv = document.getElementById("loanSummary");
       if (summaryDiv) {
         let html = `<h3>📊 লোন সারসংক্ষেপ</h3><table class="transaction-table" style="width:100%; border-collapse: collapse;"><thead><tr class="loan-repaid"><th>নাম</th><th>লোন গ্রহণ</th><th>পরিশোধ</th><th>অবশিষ্ট</th></tr></thead><tbody>`;
@@ -815,7 +775,6 @@ function lonefrom() {
 
     // --------------------------------------------
     // 📌 ৫.১৪) ট্রান্সফার টেবিল
-    // ✅ formatBanglaMoney ব্যবহার (২ দশমিক)
     // --------------------------------------------
     function renderTransfers() {
       const tbody = document.querySelector("#transferTable tbody");
