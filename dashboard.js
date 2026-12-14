@@ -1,5 +1,37 @@
- ============================================
-// 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
+// ============================================
+// dashboard.js — সম্পূর্ণ
+// (Swap total↔cellfin + simplified category labels)
+// ✅ ১ নং চার্ট (সঞ্চয় হার গেজ) বাদ দেওয়া হয়েছে
+// ✅ সঞ্চয় হার এখন Total Balance কার্ডে, কার্ড হোল্ডারের উপরে অনুভূমিক বার
+//    (গেজের মতোই রঙ — getColor(সঞ্চয় হার))
+// ============================================
+//
+// সূচিপত্র:
+//  ০১. গ্লোবাল ভ্যারিয়েবল
+//  ০২. ক্যাটেগরি-ভিত্তিক কালার প্যালেট
+//  ০২.৫ ওয়ালেট ব্র্যান্ড কালার
+//  ০৩. ওয়ালেট স্লাইডার CSS (সঞ্চয় হার বার সহ)
+//  ০৩.৫ 2-Card Summary CSS
+//  ০৩.৭ Chart Backgrounds CSS
+//  ০৪. ড্যাশবোর্ড ক্লিনআপ
+//  ০৫. লোন কার্ড CSS
+//  ০৫.৫ Line Chart Card CSS
+//  ০৬. MAIN DASHBOARD
+//  ০৭. ওয়ালেট স্লাইডার লজিক (Total কার্ডে সঞ্চয় হার বার)
+//  ০৮. ট্রেন্ড/পার্সেন্টেজ UI
+//  ০৯. রেট → কালার
+//  ১০. সেভিংস গেজ (এখন ১ নং চার্ট)
+//  ১১. সামারি বার চার্ট
+//  ১২. Pie/Doughnut ক্যাটেগরি চার্ট
+//  ১৩. লোন সারসংক্ষেপ কার্ড
+//  ১৪. infoBox Plugin
+//  ১৫. লাইন চার্ট
+//  ১৬. স্লাইডার সেটআপ
+//  ১৭. নাম্বার ফরম্যাটিং
+// ============================================
+
+// ============================================
+// 📌 সেকশন ০১: গ্লোবাল ভেরিয়েবল
 // ============================================
 let unsubUserDoc = null;
 let unsubTransactions = null;
@@ -7,6 +39,7 @@ let unsubWallets = null;
 let allWalletData = [];
 let dashboardUserName = 'ব্যবহারকারী';
 window._currentBalancePercent = 0;
+window._currentSavingRate = 0; // ✅ সঞ্চয় হার (০–১০০) — Total কার্ডের বারে ব্যবহার হয়
 
 
 // ============================================
@@ -138,6 +171,10 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
 
 // ============================================
 // 📌 সেকশন ০৩: ওয়ালেট স্লাইডার CSS
+// --------------------------------------------
+// ✅ Total Balance = CellFin gradient (green→blue)
+// ✅ CellFin = Total Balance gradient (indigo)
+// ✅ সঞ্চয় হার বার (.saving-bar-*) — Total কার্ডে কার্ড হোল্ডারের উপরে
 // ============================================
 (function injectWalletSliderCSS() {
   if (document.getElementById('wallet-slider-style')) return;
@@ -178,7 +215,6 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
     .wallet-card.card-nagad   { background: linear-gradient(135deg, #f7941d, #ed1c24); }
     .wallet-card.card-rocket  { background: linear-gradient(135deg, #8c3494, #521859); }
     .wallet-card.card-upay    { background: linear-gradient(135deg, #0054a6, #f59e0b); }
-    .wallet-card.card-cellfin { background: linear-gradient(135deg, #008751, #0ea5e9); }
     .wallet-card.card-tap     { background: linear-gradient(135deg, #059669, #064e3b); }
     .wallet-card.card-mcash   { background: linear-gradient(135deg, #16a34a, #14532d); }
     .wallet-card.card-ok      { background: linear-gradient(135deg, #ea580c, #1e3a8a); }
@@ -211,7 +247,14 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
     .wallet-card.card-rose    { background: linear-gradient(135deg, #f43f5e, #be123c); }
     .wallet-card.card-slate   { background: linear-gradient(135deg, #64748b, #334155); }
 
+    /* ✅ Total Balance card → CellFin gradient (green→blue) */
     .wallet-card.card-total {
+      background: linear-gradient(135deg, #008751 0%, #07969d 50%, #0ea5e9 100%);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    /* ✅ CellFin card → Total Balance gradient (indigo) */
+    .wallet-card.card-cellfin {
       background: linear-gradient(135deg, #6366f1 0%, #4338ca 50%, #312e81 100%);
       border: 1px solid rgba(255, 255, 255, 0.25);
     }
@@ -276,6 +319,28 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
     }
     .wallet-card .balance-amount .currency { font-size: 14px; font-weight: 600; opacity: 0.9; }
 
+    /* ✅ সঞ্চয় হার বার (শুধু Total কার্ডে) — কার্ড হোল্ডারের ঠিক উপরে */
+    .wallet-card .saving-bar-wrap {
+      position: relative; z-index: 2; margin-bottom: 8px;
+    }
+    .wallet-card .saving-bar-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 9px; letter-spacing: 0.8px; text-transform: uppercase;
+      font-weight: 600; opacity: 0.95; margin-bottom: 4px;
+    }
+    .wallet-card .saving-bar-head strong {
+      font-size: 10px; letter-spacing: 0; font-weight: 800;
+    }
+    .wallet-card .saving-bar-track {
+      height: 7px; border-radius: 999px; overflow: hidden;
+      background: rgba(0, 0, 0, 0.28);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+    .wallet-card .saving-bar-fill {
+      height: 100%; border-radius: 999px;
+      transition: width 0.6s ease, background 0.6s ease;
+    }
+
     .wallet-card .card-footer {
       display: flex; justify-content: space-between; align-items: flex-end;
       position: relative; z-index: 2; gap: 10px;
@@ -320,6 +385,7 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       .wallet-card .holder-name { font-size: 10px; }
       .wallet-card .chip { width: 36px; height: 28px; }
       .wallet-card .tag { font-size: 8px; padding: 3px 7px; }
+      .wallet-card .saving-bar-wrap { margin-bottom: 6px; }
     }
   `;
   document.head.appendChild(style);
@@ -460,9 +526,6 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
 
 // ============================================
 // 📌 সেকশন ০৩.৭: Chart Backgrounds = CellFin Green→Blue
-// --------------------------------------------
-// সব chart card = CellFin green→blue gradient + decorative circles
-// ✅ bKash pink থেকে CellFin-এ পরিবর্তিত
 // ============================================
 (function injectChartBackgroundsCSS() {
   const old = document.getElementById('chart-bg-style');
@@ -471,7 +534,6 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
   const style = document.createElement('style');
   style.id = 'chart-bg-style';
   style.textContent = `
-    /* ─── Background: CellFin green→blue gradient ─── */
     #content > div > .chart-wrapper,
     #content > div > div[style*="height: 380px"],
     .line-chart-card,
@@ -487,7 +549,6 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       -webkit-backdrop-filter: none !important;
     }
 
-    /* ─── Top-right decorative circle ─── */
     #content > div > .chart-wrapper::before,
     #content > div > div[style*="height: 380px"]::before,
     .line-chart-card::before,
@@ -502,7 +563,6 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       z-index: 0;
     }
 
-    /* ─── Bottom-left decorative circle ─── */
     #content > div > .chart-wrapper::after,
     #content > div > div[style*="height: 380px"]::after,
     .line-chart-card::after,
@@ -517,7 +577,6 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       z-index: 0;
     }
 
-    /* ─── Content above decorative circles ─── */
     #content > div > .chart-wrapper > *,
     #content > div > div[style*="height: 380px"] > *,
     .line-chart-card > *,
@@ -526,26 +585,19 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       z-index: 1;
     }
 
-    /* ─── ApexCharts — transparent bg ─── */
-    #fuel-gauge,
     #savingTrendGauge,
-    #fuel-gauge > div,
     #savingTrendGauge > div,
-    #fuel-gauge .apexcharts-canvas,
     #savingTrendGauge .apexcharts-canvas,
-    #fuel-gauge .apexcharts-svg,
     #savingTrendGauge .apexcharts-svg {
       background: transparent !important;
     }
 
-    /* ─── Chart.js canvases — transparent bg ─── */
     #summaryChart,
     #categoryChart,
     #lineChart {
       background: transparent !important;
     }
 
-    /* ─── Hover — lift + glow ─── */
     #content > div > .chart-wrapper:hover,
     #content > div > div[style*="height: 380px"]:hover,
     .line-chart-card:hover,
@@ -554,7 +606,6 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       box-shadow: 0 18px 38px rgba(15, 23, 42, 0.25) !important;
     }
 
-    /* ─── Dark theme — deeper green→blue ─── */
     body.dark-theme #content > div > .chart-wrapper,
     body.dark-theme #content > div > div[style*="height: 380px"],
     body.dark-theme .line-chart-card,
@@ -578,14 +629,13 @@ function cleanupDashboard() {
   unsubWallets = null;
   stopWalletAutoSlide();
   [window._summaryChartInstance, window._categoryChartInstance, lineChartInstance,
-   savingTrendGaugeInstance, fuelGaugeInstance].forEach(chart => {
+   savingTrendGaugeInstance].forEach(chart => {
     if (chart) { try { chart.destroy(); } catch (e) {} }
   });
   window._summaryChartInstance = null;
   window._categoryChartInstance = null;
   lineChartInstance = null;
   savingTrendGaugeInstance = null;
-  fuelGaugeInstance = null;
 }
 
 function isDashboardVisible() {
@@ -635,7 +685,7 @@ function isDashboardVisible() {
 
 
 // ============================================
-// 📌 সেকশন ০৫.৫: Line Chart Card CSS (responsive)
+// 📌 সেকশন ০৫.৫: Line Chart Card CSS
 // ============================================
 (function injectLineChartCardCSS() {
   if (document.getElementById('line-chart-card-style')) return;
@@ -705,11 +755,9 @@ function loadDashboardSummary() {
       <div class="wallet-slider-dots" id="walletSliderDots"></div>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px;">
-      <div class="chart-wrapper" style="padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
-        <div id="fuel-gauge" style="width: 100%; height: 100%;"></div>
-      </div>
-      <div class="chart-wrapper" style="padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+    <!-- ✅ ১ নং চার্ট (সঞ্চয় হার গেজ) বাদ — এখন Total Balance কার্ডে অনুভূমিক বার -->
+    <div style="display: flex; justify-content: center; width: 100%; margin-bottom: 20px;">
+      <div class="chart-wrapper" style="padding: 15px; height: 380px; width: 100%; max-width: 500px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <div id="savingTrendGauge" style="width: 100%; height: 100%;"></div>
       </div>
     </div>
@@ -810,11 +858,11 @@ function loadDashboardSummary() {
       if (elExpense) elExpense.textContent = toBanglaNumber(totalExpense);
 
       calculateTotalPercentages(totalIncome, totalExpense, balance);
+      updateTotalCardSavingBar(savingRate); // ✅ Total কার্ডের সঞ্চয় হার বার
       drawSummaryChart(totalIncome, totalExpense, balance);
       drawCategoryChart(incomeByCategory, expenseByCategory);
       drawLineChart(dateWise);
       renderLoanCard(totalLoanTaken, totalLoanRepaid);
-      drawFuelGauge(savingRate);
       drawSavingTrendChart(currentSavings, totalSavingsRaw);
     }, err => console.error("Transactions snapshot error:", err));
   }, err => console.error("User snapshot error:", err));
@@ -980,9 +1028,11 @@ function buildWalletCardHtml(w, userName, index) {
   `;
 }
 
+// ✅ Total কার্ড — কার্ড হোল্ডারের উপরে সঞ্চয় হারের অনুভূমিক বার
 function buildTotalCardHtml(total, userName) {
   const pct = Number(window._currentBalancePercent) || 0;
   const pctMeta = _getPctMeta(pct);
+  const sbMeta = _getSavingBarMeta(window._currentSavingRate);
   return `
     <div class="wallet-card card-total">
       <div class="card-header">
@@ -1004,6 +1054,17 @@ function buildTotalCardHtml(total, userName) {
           <span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>
         </div>
       </div>
+
+      <div class="saving-bar-wrap">
+        <div class="saving-bar-head">
+          <span>সঞ্চয় হার</span>
+          <strong id="totalCardSavingText">${sbMeta.text}</strong>
+        </div>
+        <div class="saving-bar-track">
+          <div class="saving-bar-fill" id="totalCardSavingFill" style="width:${sbMeta.rate}%; background:${sbMeta.color}; box-shadow: 0 0 8px ${sbMeta.color};"></div>
+        </div>
+      </div>
+
       <div class="card-footer">
         <div class="account-info">
           <span class="label">ওয়ালেট</span>
@@ -1036,6 +1097,27 @@ function updateTotalCardPct(pct) {
   el.style.borderColor = `${meta.color}55`;
   el.style.color = meta.color;
   el.innerHTML = `<i class="fas ${meta.icon}" style="font-size:9px;"></i><span>${meta.text}</span><span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>`;
+}
+
+// ✅ সঞ্চয় হার বারের মেটা (০–১০০, গেজের মতোই getColor রঙ)
+function _getSavingBarMeta(rate) {
+  const r = Math.max(0, Math.min(100, Math.round(Number(rate) || 0)));
+  return { rate: r, color: getColor(r), text: `${toBanglaNumber(r)}%` };
+}
+
+// ✅ লাইভ আপডেট — Total কার্ডের বার (কার্ড আছে কিনা না দেখে মান সংরক্ষণ করে)
+function updateTotalCardSavingBar(rate) {
+  const meta = _getSavingBarMeta(rate);
+  window._currentSavingRate = meta.rate; // কার্ড পরে আবার বানালেও এই মান ব্যবহার হবে
+
+  const fill = document.getElementById('totalCardSavingFill');
+  const txt = document.getElementById('totalCardSavingText');
+  if (fill) {
+    fill.style.width = meta.rate + '%';
+    fill.style.background = meta.color;
+    fill.style.boxShadow = `0 0 8px ${meta.color}`;
+  }
+  if (txt) txt.textContent = meta.text;
 }
 
 function escapeHtml(s) {
@@ -1170,7 +1252,7 @@ function getColor(rate) {
 
 
 // ============================================
-// 📌 সেকশন ১০: সেভিংস গেজ
+// 📌 সেকশন ১০: সেভিংস গেজ (এখন ড্যাশবোর্ডের ১ নং চার্ট)
 // ============================================
 let savingTrendGaugeInstance = null;
 function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
@@ -1203,38 +1285,7 @@ function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
 
 
 // ============================================
-// 📌 সেকশন ১১: সেভিং রেট গেজ
-// ============================================
-let fuelGaugeInstance = null;
-function drawFuelGauge(savingRate) {
-  const safeRate = Math.max(0, Math.min(100, Number(savingRate) || 0));
-  const color = getColor(safeRate);
-  const container = document.querySelector("#fuel-gauge");
-  if (!container || typeof ApexCharts === 'undefined') return;
-  if (fuelGaugeInstance) { try { fuelGaugeInstance.destroy(); } catch (e) {} fuelGaugeInstance = null; }
-  container.innerHTML = '';
-  const options = {
-    chart: { height: 320, type: "radialBar", fontFamily: 'SolaimanLipi, sans-serif', background: 'transparent' },
-    series: [safeRate], labels: ["সঞ্চয় হার (%)"], colors: [color],
-    plotOptions: {
-      radialBar: {
-        startAngle: -135, endAngle: 135, hollow: { size: "60%" },
-        track: { background: "rgba(255, 255, 255, 0.18)", startAngle: -135, endAngle: 135 },
-        dataLabels: {
-          name: { fontSize: "16px", color: "#ffffff", offsetY: 30 },
-          value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function (val) { return toBanglaNumber(val) + " %"; } }
-        }
-      }
-    },
-    fill: { type: "solid" }, stroke: { lineCap: "round" }
-  };
-  fuelGaugeInstance = new ApexCharts(container, options);
-  fuelGaugeInstance.render();
-}
-
-
-// ============================================
-// 📌 সেকশন ১২: সামারি বার চার্ট
+// 📌 সেকশন ১১: সামারি বার চার্ট
 // ============================================
 function drawSummaryChart(income, expense, balance) {
   const canvas = document.getElementById('summaryChart');
@@ -1253,7 +1304,10 @@ function drawSummaryChart(income, expense, balance) {
 
 
 // ============================================
-// 📌 সেকশন ১৩: Pie/Doughnut ক্যাটেগরি চার্ট
+// 📌 সেকশন ১২: Pie/Doughnut ক্যাটেগরি চার্ট
+// --------------------------------------------
+// ✅ সরলীকৃত labels — শুধু ক্যাটেগরি নাম (আয়-/ব্যয়- prefix বাদ)
+// ✅ কালার অনুযায়ী income/expense আলাদা
 // ============================================
 function drawCategoryChart(incomeData, expenseData) {
   const canvas = document.getElementById('categoryChart');
@@ -1263,8 +1317,13 @@ function drawCategoryChart(incomeData, expenseData) {
 
   const incomeCategories = Object.keys(incomeData || {});
   const expenseCategories = Object.keys(expenseData || {});
-  const labels = [...incomeCategories.map(c => `আয় - ${c}`), ...expenseCategories.map(c => `ব্যয় - ${c}`)];
-  const values = [...incomeCategories.map(c => Number(incomeData[c]) || 0), ...expenseCategories.map(c => Number(expenseData[c]) || 0)];
+
+  // ✅ শুধু ক্যাটেগরি নাম (prefix ছাড়া)
+  const labels = [...incomeCategories, ...expenseCategories];
+  const values = [
+    ...incomeCategories.map(c => Number(incomeData[c]) || 0),
+    ...expenseCategories.map(c => Number(expenseData[c]) || 0)
+  ];
 
   const incomeColorMap  = buildCategoryColorMap(incomeCategories, INCOME_SHADES);
   const expenseColorMap = buildCategoryColorMap(expenseCategories, EXPENSE_SHADES);
@@ -1337,7 +1396,7 @@ function drawCategoryChart(incomeData, expenseData) {
 
 
 // ============================================
-// 📌 সেকশন ১৪: লোন সারসংক্ষেপ কার্ড
+// 📌 সেকশন ১৩: লোন সারসংক্ষেপ কার্ড
 // ============================================
 function renderLoanCard(totalTaken, totalRepaid) {
   const container = document.getElementById('loanCardContainer');
@@ -1393,7 +1452,7 @@ function renderLoanCard(totalTaken, totalRepaid) {
 
 
 // ============================================
-// 📌 সেকশন ১৫: infoBox Plugin
+// 📌 সেকশন ১৪: infoBox Plugin
 // ============================================
 const infoBoxPlugin = {
   id: 'infoBox',
@@ -1422,7 +1481,7 @@ const infoBoxPlugin = {
 
 
 // ============================================
-// 📌 সেকশন ১৬: লাইন চার্ট
+// 📌 সেকশন ১৫: লাইন চার্ট
 // ============================================
 let lineChartInstance = null;
 function drawLineChart(dateData) {
@@ -1479,7 +1538,7 @@ function drawLineChart(dateData) {
 
 
 // ============================================
-// 📌 সেকশন ১৭: স্লাইডার সেটআপ
+// 📌 সেকশন ১৬: স্লাইডার সেটআপ
 // ============================================
 function parseDateSafe(dateStr) {
   if (!dateStr) return new Date(0);
@@ -1524,7 +1583,7 @@ function setupSlider(dateData, sortedDates) {
 
 
 // ============================================
-// 📌 সেকশন ১৮: নাম্বার ফরম্যাটিং
+// 📌 সেকশন ১৭: নাম্বার ফরম্যাটিং
 // ============================================
 function toBanglaNumber(number) {
   if (typeof number !== "number") number = parseFloat(number);
