@@ -432,76 +432,278 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
 
 
 // ============================================
-// 📌 সেকশন ০৩.৫: 2-Card Summary CSS (responsive)
+// ============================================
+// 📌 সেকশন ০৩.৫: 2-Card Summary CSS (Premium Design)
 // ============================================
 (function injectTwoCardSummaryCSS() {
-  if (document.getElementById('two-card-summary-style')) return;
+  // পুরনো style থাকলে সরাই
+  const old = document.getElementById('two-card-summary-style');
+  if (old) old.remove();
+
   const style = document.createElement('style');
   style.id = 'two-card-summary-style';
   style.textContent = `
+    /* ═══════════════════════════════════════
+       SUMMARY CONTAINER
+       ═══════════════════════════════════════ */
     #summary.summary-container {
+      display: grid !important;
       grid-template-columns: repeat(2, 1fr) !important;
-      gap: 20px;
-    }
-    #summary .summary-card {
-      padding: 22px 24px;
-      min-height: 130px;
-    }
-    #summary .summary-icon-bg {
-      width: 56px; height: 56px; font-size: 1.7rem;
-    }
-    #summary .card-top {
       gap: 18px;
-    }
-    #summary .card-info h3 {
-      font-size: 0.9rem;
-    }
-    #summary .card-info p {
-      font-size: 1.9rem;
-      white-space: normal;
-      overflow: visible;
-      text-overflow: clip;
-      line-height: 1.2;
-    }
-    #summary .trend {
-      font-size: 0.85rem;
+      margin-bottom: 24px;
     }
 
+    /* ═══════════════════════════════════════
+       CARD BASE
+       ═══════════════════════════════════════ */
+    #summary .summary-card {
+      padding: 22px 24px !important;
+      min-height: 130px !important;
+      border-radius: 18px !important;
+      border: none !important;
+      border-top: none !important;
+      position: relative;
+      overflow: hidden;
+      opacity: 0;
+      animation: summarySlideUp 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+      isolation: isolate;
+    }
+
+    /* Decorative circles */
+    #summary .summary-card::before {
+      content: "";
+      position: absolute;
+      top: -55px; right: -55px;
+      width: 170px; height: 170px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.10);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #summary .summary-card::after {
+      content: "";
+      position: absolute;
+      bottom: -65px; left: -35px;
+      width: 140px; height: 140px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.06);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ═══════════════════════════════════════
+       INCOME — Emerald Green
+       ═══════════════════════════════════════ */
+    #summary .summary-card.income {
+      background: linear-gradient(135deg, #10b981 0%, #047857 100%) !important;
+      box-shadow: 0 12px 28px -10px rgba(16, 185, 129, 0.55),
+                  0 4px 12px -4px rgba(0, 0, 0, 0.2);
+      animation-delay: 0.1s;
+    }
+
+    #summary .summary-card.income:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 18px 38px -10px rgba(16, 185, 129, 0.7),
+                  0 8px 16px -6px rgba(0, 0, 0, 0.3);
+    }
+
+    /* ═══════════════════════════════════════
+       EXPENSE — Rose Red
+       ═══════════════════════════════════════ */
+    #summary .summary-card.expense {
+      background: linear-gradient(135deg, #f43f5e 0%, #9f1239 100%) !important;
+      box-shadow: 0 12px 28px -10px rgba(244, 63, 94, 0.55),
+                  0 4px 12px -4px rgba(0, 0, 0, 0.2);
+      animation-delay: 0.2s;
+    }
+
+    #summary .summary-card.expense:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 18px 38px -10px rgba(244, 63, 94, 0.7),
+                  0 8px 16px -6px rgba(0, 0, 0, 0.3);
+    }
+
+    /* ═══════════════════════════════════════
+       CARD TOP (icon + info)
+       ═══════════════════════════════════════ */
+    #summary .summary-card .card-top {
+      position: relative;
+      z-index: 2;
+      gap: 16px !important;
+      align-items: center !important;
+    }
+
+    /* ═══════════════════════════════════════
+       ICON
+       ═══════════════════════════════════════ */
+    #summary .summary-icon-bg {
+      width: 54px !important;
+      height: 54px !important;
+      border-radius: 15px !important;
+      background: rgba(255, 255, 255, 0.22) !important;
+      color: #ffffff !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3),
+                  0 4px 12px rgba(0, 0, 0, 0.15) !important;
+      font-size: 1.5rem !important;
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    #summary .summary-card:hover .summary-icon-bg {
+      transform: scale(1.12) rotate(-6deg);
+    }
+
+    /* ═══════════════════════════════════════
+       TEXT
+       ═══════════════════════════════════════ */
+    #summary .card-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    #summary .card-info h3 {
+      color: rgba(255, 255, 255, 0.92) !important;
+      font-size: 0.78rem !important;
+      font-weight: 700 !important;
+      letter-spacing: 1.2px !important;
+      text-transform: uppercase !important;
+      margin-bottom: 6px !important;
+    }
+
+    #summary .card-info p {
+      color: #ffffff !important;
+      font-size: 1.9rem !important;
+      font-weight: 800 !important;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+      margin-bottom: 8px !important;
+      white-space: normal !important;
+      overflow: visible !important;
+      text-overflow: clip !important;
+      line-height: 1.1 !important;
+      letter-spacing: -0.5px !important;
+    }
+
+    /* ═══════════════════════════════════════
+       TREND BADGE
+       ═══════════════════════════════════════ */
+    #summary .trend {
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 5px !important;
+      padding: 4px 10px !important;
+      border-radius: 8px !important;
+      background: rgba(255, 255, 255, 0.22) !important;
+      color: #ffffff !important;
+      font-size: 0.78rem !important;
+      font-weight: 700 !important;
+      width: fit-content !important;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    #summary .trend i {
+      font-size: 0.72rem !important;
+    }
+
+    /* ═══════════════════════════════════════
+       ANIMATION
+       ═══════════════════════════════════════ */
+    @keyframes summarySlideUp {
+      0% {
+        opacity: 0;
+        transform: translateY(24px) scale(0.96);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* ═══════════════════════════════════════
+       MOBILE (768px)
+       ═══════════════════════════════════════ */
     @media (max-width: 768px) {
       #summary.summary-container {
-        grid-template-columns: repeat(2, 1fr) !important;
-        gap: 10px;
+        gap: 12px !important;
         margin-bottom: 16px;
       }
+
       #summary .summary-card {
-        padding: 12px 10px;
-        min-height: 100px;
+        padding: 14px 16px !important;
+        min-height: 105px !important;
+        border-radius: 14px !important;
       }
+
+      #summary .summary-card .card-top {
+        gap: 10px !important;
+      }
+
       #summary .summary-icon-bg {
-        width: 36px; height: 36px; font-size: 1rem;
+        width: 38px !important;
+        height: 38px !important;
+        border-radius: 11px !important;
+        font-size: 1.05rem !important;
       }
-      #summary .card-top { gap: 10px; }
-      #summary .card-info h3 { font-size: 0.7rem; }
-      #summary .card-info p { font-size: 1.05rem; }
-      #summary .trend { font-size: 0.65rem; }
+
+      #summary .card-info h3 {
+        font-size: 0.66rem !important;
+        letter-spacing: 0.6px !important;
+        margin-bottom: 4px !important;
+      }
+
+      #summary .card-info p {
+        font-size: 1.15rem !important;
+        margin-bottom: 5px !important;
+      }
+
+      #summary .trend {
+        font-size: 0.64rem !important;
+        padding: 3px 7px !important;
+      }
     }
 
+    /* ═══════════════════════════════════════
+       MOBILE (480px)
+       ═══════════════════════════════════════ */
     @media (max-width: 480px) {
       #summary.summary-container {
-        grid-template-columns: repeat(2, 1fr) !important;
-        gap: 8px;
+        gap: 10px !important;
       }
+
       #summary .summary-card {
-        padding: 10px 8px;
-        min-height: 90px;
+        padding: 12px 12px !important;
+        min-height: 95px !important;
       }
+
+      #summary .summary-card .card-top {
+        gap: 8px !important;
+      }
+
       #summary .summary-icon-bg {
-        width: 30px; height: 30px; font-size: 0.85rem;
+        width: 32px !important;
+        height: 32px !important;
+        border-radius: 9px !important;
+        font-size: 0.88rem !important;
       }
-      #summary .card-top { gap: 8px; }
-      #summary .card-info h3 { font-size: 0.62rem; }
-      #summary .card-info p { font-size: 0.9rem; }
-      #summary .trend { font-size: 0.55rem; }
+
+      #summary .card-info h3 {
+        font-size: 0.6rem !important;
+        margin-bottom: 3px !important;
+      }
+
+      #summary .card-info p {
+        font-size: 1rem !important;
+        margin-bottom: 4px !important;
+      }
+
+      #summary .trend {
+        font-size: 0.55rem !important;
+        padding: 2px 6px !important;
+      }
     }
   `;
   document.head.appendChild(style);
