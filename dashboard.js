@@ -1,5 +1,6 @@
 // ============================================
-// dashboard.js — সম্পূর্ণ (2-card summary + slider 12s + total %)
+// dashboard.js — সম্পূর্ণ
+// (Chart Background = CellFin Green→Blue gradient)
 // ============================================
 
 // ============================================
@@ -10,8 +11,6 @@ let unsubTransactions = null;
 let unsubWallets = null;
 let allWalletData = [];
 let dashboardUserName = 'ব্যবহারকারী';
-
-// ✅ বর্তমান balance % (আয়ের তুলনায়)
 window._currentBalancePercent = 0;
 
 
@@ -22,12 +21,10 @@ const INCOME_SHADES = [
   '#4caf50', '#66bb6a', '#43a047', '#81c784',
   '#2e7d32', '#388e3c', '#a5d6a7', '#8bc34a',
 ];
-
 const EXPENSE_SHADES = [
   '#f44336', '#e53935', '#ef5350', '#e57373',
   '#d32f2f', '#ff7043', '#b71c1c', '#ff8a80',
 ];
-
 const SPECIAL_CATEGORY_COLORS = {
   'লোন গ্রহণ':       'rgba(16, 185, 129, 0.85)',
   'লোন পরিশোধ':      'rgba(185, 28, 28, 0.85)',
@@ -63,22 +60,22 @@ const WALLET_BRAND_COLORS = {
   mcash:   { c1: '#16a34a', c2: '#14532d' },
   ok:      { c1: '#ea580c', c2: '#1e3a8a' },
   cash:    { c1: '#16a34a', c2: '#15803d' },
-  dbbl:    { c1: '#004b8d', c2: '#008542' },
+  dbbl:    { c1: '#004b8d', c2: '#002d54' },
   ebl:     { c1: '#0066b3', c2: '#0c2945' },
-  asia:    { c1: '#1e3a8a', c2: '#dc2626' },
-  mtb:     { c1: '#15803d', c2: '#991b1b' },
+  asia:    { c1: '#1e3a8a', c2: '#7f1d1d' },
+  mtb:     { c1: '#15803d', c2: '#7c2d12' },
   scb:     { c1: '#0072aa', c2: '#21aa47' },
   ibbl:    { c1: '#007a3d', c2: '#004d26' },
-  city:    { c1: '#c8102e', c2: '#1e293b' },
+  city:    { c1: '#c8102e', c2: '#7f0a1e' },
   brac:    { c1: '#00549a', c2: '#002d56' },
   sibl:    { c1: '#007b3e', c2: '#004d26' },
   ucb:     { c1: '#e31837', c2: '#a61227' },
   agrani:  { c1: '#00509e', c2: '#003366' },
   janata:  { c1: '#c8102e', c2: '#8c0b20' },
-  sonali:  { c1: '#1d4ed8', c2: '#b45309' },
+  sonali:  { c1: '#1d4ed8', c2: '#0f2461' },
   rupali:  { c1: '#00a651', c2: '#007336' },
   pubali:  { c1: '#f7941d', c2: '#b86b0b' },
-  prime:   { c1: '#0284c7', c2: '#0f172a' },
+  prime:   { c1: '#0284c7', c2: '#0c4a6e' },
   bank:    { c1: '#0f766e', c2: '#115e59' },
   purple:  { c1: '#a855f7', c2: '#7e22ce' },
   pink:    { c1: '#ec4899', c2: '#be185d' },
@@ -153,18 +150,12 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
   style.id = 'wallet-slider-style';
   style.textContent = `
     .wallet-slider-wrapper {
-      width: 100%;
-      max-width: 360px;
-      position: relative;
-      overflow: hidden;
-      border-radius: 18px;
-      touch-action: pan-y;
-      user-select: none;
-      cursor: grab;
-      margin: 0 auto;
+      width: 100%; max-width: 360px;
+      position: relative; overflow: hidden;
+      border-radius: 18px; touch-action: pan-y;
+      user-select: none; cursor: grab; margin: 0 auto;
     }
     .wallet-slider-wrapper:active { cursor: grabbing; }
-
     .wallet-slider-track {
       display: flex;
       transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
@@ -173,36 +164,20 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
     .wallet-slider-track.dragging { transition: none; }
 
     .wallet-card {
-      min-width: 100%;
-      height: 220px;
-      border-radius: 18px;
+      min-width: 100%; height: 220px; border-radius: 18px;
       padding: 20px 22px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      color: white;
-      position: relative;
-      overflow: hidden;
+      display: flex; flex-direction: column; justify-content: space-between;
+      color: white; position: relative; overflow: hidden;
       box-shadow: 0 10px 22px rgba(15, 23, 42, 0.14);
-      flex-shrink: 0;
-      box-sizing: border-box;
+      flex-shrink: 0; box-sizing: border-box;
     }
     .wallet-card::before,
     .wallet-card::after {
-      content: "";
-      position: absolute;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.09);
-      pointer-events: none;
+      content: ""; position: absolute; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.09); pointer-events: none;
     }
-    .wallet-card::before {
-      top: -40px; right: -35px;
-      width: 145px; height: 145px;
-    }
-    .wallet-card::after {
-      bottom: -65px; left: -20px;
-      width: 125px; height: 125px;
-    }
+    .wallet-card::before { top: -40px; right: -35px; width: 145px; height: 145px; }
+    .wallet-card::after { bottom: -65px; left: -20px; width: 125px; height: 125px; }
 
     .wallet-card.card-bkash   { background: linear-gradient(135deg, #e2136e, #9e0b4c); }
     .wallet-card.card-nagad   { background: linear-gradient(135deg, #f7941d, #ed1c24); }
@@ -213,22 +188,22 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
     .wallet-card.card-mcash   { background: linear-gradient(135deg, #16a34a, #14532d); }
     .wallet-card.card-ok      { background: linear-gradient(135deg, #ea580c, #1e3a8a); }
     .wallet-card.card-cash    { background: linear-gradient(135deg, #16a34a, #15803d); }
-    .wallet-card.card-dbbl    { background: linear-gradient(135deg, #004b8d, #008542); }
+    .wallet-card.card-dbbl    { background: linear-gradient(135deg, #004b8d, #002d54); }
     .wallet-card.card-ebl     { background: linear-gradient(135deg, #0066b3, #0c2945); }
-    .wallet-card.card-asia    { background: linear-gradient(135deg, #1e3a8a, #dc2626); }
-    .wallet-card.card-mtb     { background: linear-gradient(135deg, #15803d, #991b1b); }
+    .wallet-card.card-asia    { background: linear-gradient(135deg, #1e3a8a, #7f1d1d); }
+    .wallet-card.card-mtb     { background: linear-gradient(135deg, #15803d, #7c2d12); }
     .wallet-card.card-scb     { background: linear-gradient(135deg, #0072aa, #21aa47); }
     .wallet-card.card-ibbl    { background: linear-gradient(135deg, #007a3d, #004d26); }
-    .wallet-card.card-city    { background: linear-gradient(135deg, #c8102e, #1e293b); }
+    .wallet-card.card-city    { background: linear-gradient(135deg, #c8102e, #7f0a1e); }
     .wallet-card.card-brac    { background: linear-gradient(135deg, #00549a, #002d56); }
     .wallet-card.card-sibl    { background: linear-gradient(135deg, #007b3e, #004d26); }
     .wallet-card.card-ucb     { background: linear-gradient(135deg, #e31837, #a61227); }
     .wallet-card.card-agrani  { background: linear-gradient(135deg, #00509e, #003366); }
     .wallet-card.card-janata  { background: linear-gradient(135deg, #c8102e, #8c0b20); }
-    .wallet-card.card-sonali  { background: linear-gradient(135deg, #1d4ed8, #b45309); }
+    .wallet-card.card-sonali  { background: linear-gradient(135deg, #1d4ed8, #0f2461); }
     .wallet-card.card-rupali  { background: linear-gradient(135deg, #00a651, #007336); }
     .wallet-card.card-pubali  { background: linear-gradient(135deg, #f7941d, #b86b0b); }
-    .wallet-card.card-prime   { background: linear-gradient(135deg, #0284c7, #0f172a); }
+    .wallet-card.card-prime   { background: linear-gradient(135deg, #0284c7, #0c4a6e); }
     .wallet-card.card-bank    { background: linear-gradient(135deg, #0f766e, #115e59); }
 
     .wallet-card.card-purple  { background: linear-gradient(135deg, #a855f7, #7e22ce); }
@@ -254,167 +229,92 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
     .wallet-card.wallet-card-loading::before,
     .wallet-card.wallet-card-loading::after,
     .wallet-card.wallet-card-empty::before,
-    .wallet-card.wallet-card-empty::after {
-      display: none;
-    }
+    .wallet-card.wallet-card-empty::after { display: none; }
 
     .wallet-card .chip {
-      width: 40px;
-      height: 30px;
+      width: 40px; height: 30px;
       background: linear-gradient(145deg, #e6c27a, #b89b4b);
       border-radius: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: flex; align-items: center; justify-content: center;
       box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.2), 0 2px 5px rgba(0, 0, 0, 0.25);
-      position: relative;
-      flex-shrink: 0;
+      position: relative; flex-shrink: 0;
     }
     .wallet-card .chip::before {
-      content: '';
-      position: absolute;
-      width: 100%;
-      height: 1px;
-      background: rgba(0, 0, 0, 0.2);
-      top: 50%;
-      transform: translateY(-50%);
+      content: ''; position: absolute; width: 100%; height: 1px;
+      background: rgba(0, 0, 0, 0.2); top: 50%; transform: translateY(-50%);
     }
     .wallet-card .chip::after {
-      content: '';
-      width: 24px;
-      height: 16px;
-      border: 1px solid rgba(0, 0, 0, 0.25);
-      border-radius: 3px;
+      content: ''; width: 24px; height: 16px;
+      border: 1px solid rgba(0, 0, 0, 0.25); border-radius: 3px;
       background: repeating-linear-gradient(45deg, #c9a84b, #c9a84b 3px, #e6c27a 3px, #e6c27a 6px);
     }
 
     .wallet-card .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      position: relative;
-      z-index: 2;
-      gap: 10px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: relative; z-index: 2; gap: 10px;
     }
     .wallet-card .brand-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      flex: 1;
+      display: flex; align-items: center; gap: 10px;
+      min-width: 0; flex: 1;
     }
     .wallet-card .brand-name {
-      font-size: 17px;
-      font-weight: 800;
-      letter-spacing: -0.3px;
+      font-size: 17px; font-weight: 800; letter-spacing: -0.3px;
       text-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .wallet-card .tag {
-      font-size: 9px;
-      background: rgba(255, 255, 255, 0.22);
-      padding: 4px 9px;
-      border-radius: 20px;
-      font-weight: 700;
-      white-space: nowrap;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      flex-shrink: 0;
+      font-size: 9px; background: rgba(255, 255, 255, 0.22);
+      padding: 4px 9px; border-radius: 20px; font-weight: 700;
+      white-space: nowrap; text-transform: uppercase;
+      letter-spacing: 0.5px; flex-shrink: 0;
     }
 
-    .wallet-card .card-middle {
-      position: relative;
-      z-index: 2;
-      margin: 4px 0;
-    }
+    .wallet-card .card-middle { position: relative; z-index: 2; margin: 4px 0; }
     .wallet-card .balance-label {
-      font-size: 9px;
-      letter-spacing: 1.2px;
-      opacity: 0.85;
-      text-transform: uppercase;
-      margin-bottom: 3px;
-      font-weight: 600;
+      font-size: 9px; letter-spacing: 1.2px; opacity: 0.85;
+      text-transform: uppercase; margin-bottom: 3px; font-weight: 600;
     }
     .wallet-card .balance-amount {
-      font-size: 24px;
-      font-weight: 800;
-      letter-spacing: -0.5px;
+      font-size: 24px; font-weight: 800; letter-spacing: -0.5px;
       text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-      display: flex;
-      align-items: baseline;
-      gap: 5px;
-      line-height: 1.1;
+      display: flex; align-items: baseline; gap: 5px; line-height: 1.1;
     }
-    .wallet-card .balance-amount .currency {
-      font-size: 14px;
-      font-weight: 600;
-      opacity: 0.9;
-    }
+    .wallet-card .balance-amount .currency { font-size: 14px; font-weight: 600; opacity: 0.9; }
 
     .wallet-card .card-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      position: relative;
-      z-index: 2;
-      gap: 10px;
-      padding-top: 8px;
-      border-top: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex; justify-content: space-between; align-items: flex-end;
+      position: relative; z-index: 2; gap: 10px;
+      padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.15);
     }
     .wallet-card .account-info,
-    .wallet-card .holder-info {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
+    .wallet-card .holder-info { display: flex; flex-direction: column; min-width: 0; }
     .wallet-card .account-info { flex: 1; }
     .wallet-card .holder-info { flex-shrink: 0; text-align: right; }
     .wallet-card .label {
-      font-size: 8px;
-      letter-spacing: 1px;
-      opacity: 0.75;
-      text-transform: uppercase;
-      margin-bottom: 2px;
+      font-size: 8px; letter-spacing: 1px; opacity: 0.75;
+      text-transform: uppercase; margin-bottom: 2px;
     }
     .wallet-card .account-number {
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.5px;
+      font-size: 12px; font-weight: 600; letter-spacing: 0.5px;
       font-family: 'Courier New', monospace;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .wallet-card .holder-name {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.3px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       max-width: 130px;
     }
 
     .wallet-slider-dots {
-      display: flex;
-      gap: 8px;
-      margin-top: 16px;
-      justify-content: center;
+      display: flex; gap: 8px; margin-top: 16px; justify-content: center;
     }
     .wallet-slider-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
+      width: 9px; height: 9px; border-radius: 50%;
       background: rgba(255, 255, 255, 0.25);
-      transition: all 0.3s ease;
-      cursor: pointer;
+      transition: all 0.3s ease; cursor: pointer;
     }
     .wallet-slider-dot.active {
-      background: #ffffff;
-      width: 26px;
-      border-radius: 6px;
+      background: #ffffff; width: 26px; border-radius: 6px;
     }
 
     @media (max-width: 400px) {
@@ -432,115 +332,69 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
 
 
 // ============================================
-// ============================================
-// 📌 সেকশন ০৩.৫: 2-Card Summary CSS (Premium Design)
+// 📌 সেকশন ০৩.৫: 2-Card Summary CSS
 // ============================================
 (function injectTwoCardSummaryCSS() {
-  // পুরনো style থাকলে সরাই
   const old = document.getElementById('two-card-summary-style');
   if (old) old.remove();
 
   const style = document.createElement('style');
   style.id = 'two-card-summary-style';
   style.textContent = `
-    /* ═══════════════════════════════════════
-       SUMMARY CONTAINER
-       ═══════════════════════════════════════ */
     #summary.summary-container {
       display: grid !important;
       grid-template-columns: repeat(2, 1fr) !important;
-      gap: 18px;
-      margin-bottom: 24px;
+      gap: 18px; margin-bottom: 24px;
     }
-
-    /* ═══════════════════════════════════════
-       CARD BASE
-       ═══════════════════════════════════════ */
     #summary .summary-card {
-      padding: 22px 24px !important;
-      min-height: 130px !important;
-      border-radius: 18px !important;
-      border: none !important;
-      border-top: none !important;
-      position: relative;
-      overflow: hidden;
-      opacity: 0;
+      padding: 22px 24px !important; min-height: 130px !important;
+      border-radius: 18px !important; border: none !important;
+      border-top: none !important; position: relative;
+      overflow: hidden; opacity: 0;
       animation: summarySlideUp 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
       transition: transform 0.3s ease, box-shadow 0.3s ease;
       isolation: isolate;
     }
-
-    /* Decorative circles */
     #summary .summary-card::before {
-      content: "";
-      position: absolute;
-      top: -55px; right: -55px;
-      width: 170px; height: 170px;
-      border-radius: 50%;
+      content: ""; position: absolute; top: -55px; right: -55px;
+      width: 170px; height: 170px; border-radius: 50%;
       background: rgba(255, 255, 255, 0.10);
-      pointer-events: none;
-      z-index: 0;
+      pointer-events: none; z-index: 0;
     }
-
     #summary .summary-card::after {
-      content: "";
-      position: absolute;
-      bottom: -65px; left: -35px;
-      width: 140px; height: 140px;
-      border-radius: 50%;
+      content: ""; position: absolute; bottom: -65px; left: -35px;
+      width: 140px; height: 140px; border-radius: 50%;
       background: rgba(255, 255, 255, 0.06);
-      pointer-events: none;
-      z-index: 0;
+      pointer-events: none; z-index: 0;
     }
-
-    /* ═══════════════════════════════════════
-       INCOME — Emerald Green
-       ═══════════════════════════════════════ */
     #summary .summary-card.income {
       background: linear-gradient(135deg, #10b981 0%, #047857 100%) !important;
       box-shadow: 0 12px 28px -10px rgba(16, 185, 129, 0.55),
                   0 4px 12px -4px rgba(0, 0, 0, 0.2);
       animation-delay: 0.1s;
     }
-
     #summary .summary-card.income:hover {
       transform: translateY(-5px);
       box-shadow: 0 18px 38px -10px rgba(16, 185, 129, 0.7),
                   0 8px 16px -6px rgba(0, 0, 0, 0.3);
     }
-
-    /* ═══════════════════════════════════════
-       EXPENSE — Rose Red
-       ═══════════════════════════════════════ */
     #summary .summary-card.expense {
       background: linear-gradient(135deg, #f43f5e 0%, #9f1239 100%) !important;
       box-shadow: 0 12px 28px -10px rgba(244, 63, 94, 0.55),
                   0 4px 12px -4px rgba(0, 0, 0, 0.2);
       animation-delay: 0.2s;
     }
-
     #summary .summary-card.expense:hover {
       transform: translateY(-5px);
       box-shadow: 0 18px 38px -10px rgba(244, 63, 94, 0.7),
                   0 8px 16px -6px rgba(0, 0, 0, 0.3);
     }
-
-    /* ═══════════════════════════════════════
-       CARD TOP (icon + info)
-       ═══════════════════════════════════════ */
     #summary .summary-card .card-top {
-      position: relative;
-      z-index: 2;
-      gap: 16px !important;
-      align-items: center !important;
+      position: relative; z-index: 2;
+      gap: 16px !important; align-items: center !important;
     }
-
-    /* ═══════════════════════════════════════
-       ICON
-       ═══════════════════════════════════════ */
     #summary .summary-icon-bg {
-      width: 54px !important;
-      height: 54px !important;
+      width: 54px !important; height: 54px !important;
       border-radius: 15px !important;
       background: rgba(255, 255, 255, 0.22) !important;
       color: #ffffff !important;
@@ -548,162 +402,169 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
                   0 4px 12px rgba(0, 0, 0, 0.15) !important;
       font-size: 1.5rem !important;
       transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     }
-
     #summary .summary-card:hover .summary-icon-bg {
       transform: scale(1.12) rotate(-6deg);
     }
-
-    /* ═══════════════════════════════════════
-       TEXT
-       ═══════════════════════════════════════ */
-    #summary .card-info {
-      flex: 1;
-      min-width: 0;
-    }
-
+    #summary .card-info { flex: 1; min-width: 0; }
     #summary .card-info h3 {
       color: rgba(255, 255, 255, 0.92) !important;
-      font-size: 0.78rem !important;
-      font-weight: 700 !important;
-      letter-spacing: 1.2px !important;
-      text-transform: uppercase !important;
+      font-size: 0.78rem !important; font-weight: 700 !important;
+      letter-spacing: 1.2px !important; text-transform: uppercase !important;
       margin-bottom: 6px !important;
     }
-
     #summary .card-info p {
-      color: #ffffff !important;
-      font-size: 1.9rem !important;
+      color: #ffffff !important; font-size: 1.9rem !important;
       font-weight: 800 !important;
       text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
       margin-bottom: 8px !important;
-      white-space: normal !important;
-      overflow: visible !important;
-      text-overflow: clip !important;
-      line-height: 1.1 !important;
+      white-space: normal !important; overflow: visible !important;
+      text-overflow: clip !important; line-height: 1.1 !important;
       letter-spacing: -0.5px !important;
     }
-
-    /* ═══════════════════════════════════════
-       TREND BADGE
-       ═══════════════════════════════════════ */
     #summary .trend {
-      display: inline-flex !important;
-      align-items: center !important;
-      gap: 5px !important;
-      padding: 4px 10px !important;
+      display: inline-flex !important; align-items: center !important;
+      gap: 5px !important; padding: 4px 10px !important;
       border-radius: 8px !important;
       background: rgba(255, 255, 255, 0.22) !important;
-      color: #ffffff !important;
-      font-size: 0.78rem !important;
-      font-weight: 700 !important;
-      width: fit-content !important;
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      color: #ffffff !important; font-size: 0.78rem !important;
+      font-weight: 700 !important; width: fit-content !important;
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
     }
+    #summary .trend i { font-size: 0.72rem !important; }
 
-    #summary .trend i {
-      font-size: 0.72rem !important;
-    }
-
-    /* ═══════════════════════════════════════
-       ANIMATION
-       ═══════════════════════════════════════ */
     @keyframes summarySlideUp {
-      0% {
-        opacity: 0;
-        transform: translateY(24px) scale(0.96);
-      }
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
+      0% { opacity: 0; transform: translateY(24px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
     }
 
-    /* ═══════════════════════════════════════
-       MOBILE (768px)
-       ═══════════════════════════════════════ */
     @media (max-width: 768px) {
-      #summary.summary-container {
-        gap: 12px !important;
-        margin-bottom: 16px;
-      }
+      #summary.summary-container { gap: 12px !important; margin-bottom: 16px; }
+      #summary .summary-card { padding: 14px 16px !important; min-height: 105px !important; border-radius: 14px !important; }
+      #summary .summary-card .card-top { gap: 10px !important; }
+      #summary .summary-icon-bg { width: 38px !important; height: 38px !important; border-radius: 11px !important; font-size: 1.05rem !important; }
+      #summary .card-info h3 { font-size: 0.66rem !important; letter-spacing: 0.6px !important; margin-bottom: 4px !important; }
+      #summary .card-info p { font-size: 1.15rem !important; margin-bottom: 5px !important; }
+      #summary .trend { font-size: 0.64rem !important; padding: 3px 7px !important; }
+    }
+    @media (max-width: 480px) {
+      #summary.summary-container { gap: 10px !important; }
+      #summary .summary-card { padding: 12px 12px !important; min-height: 95px !important; }
+      #summary .summary-card .card-top { gap: 8px !important; }
+      #summary .summary-icon-bg { width: 32px !important; height: 32px !important; border-radius: 9px !important; font-size: 0.88rem !important; }
+      #summary .card-info h3 { font-size: 0.6rem !important; margin-bottom: 3px !important; }
+      #summary .card-info p { font-size: 1rem !important; margin-bottom: 4px !important; }
+      #summary .trend { font-size: 0.55rem !important; padding: 2px 6px !important; }
+    }
+  `;
+  document.head.appendChild(style);
+})();
 
-      #summary .summary-card {
-        padding: 14px 16px !important;
-        min-height: 105px !important;
-        border-radius: 14px !important;
-      }
 
-      #summary .summary-card .card-top {
-        gap: 10px !important;
-      }
+// ============================================
+// 📌 সেকশন ০৩.৭: Chart Backgrounds = CellFin Green→Blue
+// --------------------------------------------
+// সব chart card = CellFin green→blue gradient + decorative circles
+// ✅ bKash pink থেকে CellFin-এ পরিবর্তিত
+// ============================================
+(function injectChartBackgroundsCSS() {
+  const old = document.getElementById('chart-bg-style');
+  if (old) old.remove();
 
-      #summary .summary-icon-bg {
-        width: 38px !important;
-        height: 38px !important;
-        border-radius: 11px !important;
-        font-size: 1.05rem !important;
-      }
-
-      #summary .card-info h3 {
-        font-size: 0.66rem !important;
-        letter-spacing: 0.6px !important;
-        margin-bottom: 4px !important;
-      }
-
-      #summary .card-info p {
-        font-size: 1.15rem !important;
-        margin-bottom: 5px !important;
-      }
-
-      #summary .trend {
-        font-size: 0.64rem !important;
-        padding: 3px 7px !important;
-      }
+  const style = document.createElement('style');
+  style.id = 'chart-bg-style';
+  style.textContent = `
+    /* ─── Background: CellFin green→blue gradient ─── */
+    #content > div > .chart-wrapper,
+    #content > div > div[style*="height: 380px"],
+    .line-chart-card,
+    .loan-dash-card {
+      background: linear-gradient(135deg, #008751 0%, #07969d 50%, #0ea5e9 100%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.25) !important;
+      border-radius: 18px !important;
+      box-shadow: 0 10px 22px rgba(15, 23, 42, 0.14) !important;
+      position: relative !important;
+      overflow: hidden !important;
+      isolation: isolate !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
     }
 
-    /* ═══════════════════════════════════════
-       MOBILE (480px)
-       ═══════════════════════════════════════ */
-    @media (max-width: 480px) {
-      #summary.summary-container {
-        gap: 10px !important;
-      }
+    /* ─── Top-right decorative circle ─── */
+    #content > div > .chart-wrapper::before,
+    #content > div > div[style*="height: 380px"]::before,
+    .line-chart-card::before,
+    .loan-dash-card::before {
+      content: "";
+      position: absolute;
+      top: -40px; right: -35px;
+      width: 145px; height: 145px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.10);
+      pointer-events: none;
+      z-index: 0;
+    }
 
-      #summary .summary-card {
-        padding: 12px 12px !important;
-        min-height: 95px !important;
-      }
+    /* ─── Bottom-left decorative circle ─── */
+    #content > div > .chart-wrapper::after,
+    #content > div > div[style*="height: 380px"]::after,
+    .line-chart-card::after,
+    .loan-dash-card::after {
+      content: "";
+      position: absolute;
+      bottom: -65px; left: -20px;
+      width: 125px; height: 125px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.10);
+      pointer-events: none;
+      z-index: 0;
+    }
 
-      #summary .summary-card .card-top {
-        gap: 8px !important;
-      }
+    /* ─── Content above decorative circles ─── */
+    #content > div > .chart-wrapper > *,
+    #content > div > div[style*="height: 380px"] > *,
+    .line-chart-card > *,
+    .loan-dash-card > * {
+      position: relative;
+      z-index: 1;
+    }
 
-      #summary .summary-icon-bg {
-        width: 32px !important;
-        height: 32px !important;
-        border-radius: 9px !important;
-        font-size: 0.88rem !important;
-      }
+    /* ─── ApexCharts — transparent bg ─── */
+    #fuel-gauge,
+    #savingTrendGauge,
+    #fuel-gauge > div,
+    #savingTrendGauge > div,
+    #fuel-gauge .apexcharts-canvas,
+    #savingTrendGauge .apexcharts-canvas,
+    #fuel-gauge .apexcharts-svg,
+    #savingTrendGauge .apexcharts-svg {
+      background: transparent !important;
+    }
 
-      #summary .card-info h3 {
-        font-size: 0.6rem !important;
-        margin-bottom: 3px !important;
-      }
+    /* ─── Chart.js canvases — transparent bg ─── */
+    #summaryChart,
+    #categoryChart,
+    #lineChart {
+      background: transparent !important;
+    }
 
-      #summary .card-info p {
-        font-size: 1rem !important;
-        margin-bottom: 4px !important;
-      }
+    /* ─── Hover — lift + glow ─── */
+    #content > div > .chart-wrapper:hover,
+    #content > div > div[style*="height: 380px"]:hover,
+    .line-chart-card:hover,
+    .loan-dash-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 18px 38px rgba(15, 23, 42, 0.25) !important;
+    }
 
-      #summary .trend {
-        font-size: 0.55rem !important;
-        padding: 2px 6px !important;
-      }
+    /* ─── Dark theme — deeper green→blue ─── */
+    body.dark-theme #content > div > .chart-wrapper,
+    body.dark-theme #content > div > div[style*="height: 380px"],
+    body.dark-theme .line-chart-card,
+    body.dark-theme .loan-dash-card {
+      background: linear-gradient(135deg, #006340 0%, #056b71 50%, #0a7ba8 100%) !important;
     }
   `;
   document.head.appendChild(style);
@@ -720,9 +581,7 @@ function cleanupDashboard() {
   unsubUserDoc = null;
   unsubTransactions = null;
   unsubWallets = null;
-
   stopWalletAutoSlide();
-
   [window._summaryChartInstance, window._categoryChartInstance, lineChartInstance,
    savingTrendGaugeInstance, fuelGaugeInstance].forEach(chart => {
     if (chart) { try { chart.destroy(); } catch (e) {} }
@@ -748,44 +607,25 @@ function isDashboardVisible() {
   style.id = 'loan-card-style';
   style.textContent = `
     .loan-dash-card {
-      width: 100%;
-      max-width: 500px;
-      min-height: 300px;
-      box-sizing: border-box;
-      border-radius: 14px;
-      padding: 15px;
+      width: 100%; max-width: 500px; min-height: 300px;
+      box-sizing: border-box; border-radius: 14px; padding: 15px;
       color: #fff;
-      background: var(--glass-bg);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid var(--glass-border);
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
+      display: flex; flex-direction: column; justify-content: center;
     }
-    .loan-dash-head {
-      padding: 10px;
-      border-bottom: 2px solid red;
-    }
+    .loan-dash-head { padding: 10px; border-bottom: 2px solid rgba(255,255,255,0.4); }
     .loan-dash-head i { font-size: 20px; }
     .loan-dash-main { margin: 18px 0 16px; }
     .loan-dash-amount { font-size: 34px; font-weight: 800; line-height: 1.2; }
     .loan-dash-sub { font-size: 14px; opacity: 0.8; margin-top: 2px; }
-    .loan-dash-bar {
-      height: 14px; border-radius: 999px;
-      background: rgba(255, 255, 255, 0.15); overflow: hidden;
-    }
-    .loan-dash-fill {
-      height: 100%; border-radius: 999px;
-      transition: width 0.6s ease, background 0.6s ease;
-    }
+    .loan-dash-bar { height: 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+    .loan-dash-fill { height: 100%; border-radius: 999px; transition: width 0.6s ease, background 0.6s ease; }
     .loan-dash-percent { font-size: 15px; margin-top: 8px; text-align: right; font-weight: 700; }
     .loan-dash-stats { display: flex; gap: 12px; margin-top: 16px; }
     .loan-dash-stat {
       flex: 1; display: flex; flex-direction: column; gap: 4px;
       padding: 12px 14px; border-radius: 12px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
     }
     .loan-dash-stat-label { font-size: 12px; opacity: 0.85; }
     .loan-dash-stat-label i { margin-right: 4px; }
@@ -800,26 +640,16 @@ function isDashboardVisible() {
 
 
 // ============================================
-// 📌 সেকশন ০৫.৫: Line Chart Card CSS
+// 📌 সেকশন ০৫.৫: Line Chart Card CSS (responsive)
 // ============================================
 (function injectLineChartCardCSS() {
   if (document.getElementById('line-chart-card-style')) return;
   const style = document.createElement('style');
   style.id = 'line-chart-card-style';
   style.textContent = `
-    .line-chart-card {
-      transition: transform 0.3s ease, box-shadow 0.3s ease;
-    }
-    .line-chart-card:hover {
-      transform: translateY(-4px);
-      box-shadow: inset 0 0 40px rgba(255, 255, 255, 0.08), 0 8px 25px rgba(0, 0, 0, 0.2) !important;
-    }
-    @media (max-width: 768px) {
-      .line-chart-card { height: 400px !important; }
-    }
-    @media (max-width: 480px) {
-      .line-chart-card { height: 360px !important; }
-    }
+    .line-chart-card { transition: transform 0.3s ease, box-shadow 0.3s ease; }
+    @media (max-width: 768px) { .line-chart-card { height: 400px !important; } }
+    @media (max-width: 480px) { .line-chart-card { height: 360px !important; } }
   `;
   document.head.appendChild(style);
 })();
@@ -833,7 +663,6 @@ function loadDashboardSummary() {
     console.warn('loadDashboardSummary: currentUser not ready');
     return;
   }
-
   const content = document.getElementById('content');
   if (!content) return;
 
@@ -843,7 +672,6 @@ function loadDashboardSummary() {
   content.innerHTML = `
     <h2 class="titel">ড্যাশবোর্ড</h2>
 
-    <!-- ✅ শুধু ২টি কার্ড: আয় + ব্যয় -->
     <div id="summary" class="summary-container">
       <div class="summary-card income">
         <div class="card-top">
@@ -883,32 +711,32 @@ function loadDashboardSummary() {
     </div>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px;">
-      <div class="chart-wrapper" style="background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+      <div class="chart-wrapper" style="padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <div id="fuel-gauge" style="width: 100%; height: 100%;"></div>
       </div>
-      <div class="chart-wrapper" style="background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+      <div class="chart-wrapper" style="padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <div id="savingTrendGauge" style="width: 100%; height: 100%;"></div>
       </div>
     </div>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px;">
-      <div class="line-chart-card" style="background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 10px 12px; height: 440px; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; box-shadow: inset 0 0 30px rgba(255,255,255,0.05), 0 4px 15px rgba(0,0,0,0.1);">
+      <div class="line-chart-card" style="padding: 10px 12px; height: 440px; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;">
         <div id="chartContainer" style="position: relative; flex: 1 1 auto; min-height: 0; width: 100%;">
           <canvas id="lineChart" style="display: block; width: 100% !important; height: 100% !important; background: transparent;"></canvas>
         </div>
-        <div style="flex-shrink: 0; padding: 8px 4px 0; width: 100%; box-sizing: border-box;">
+        <div style="flex-shrink: 0; padding: 10px 0 0; width: 100%; display: flex; justify-content: center; align-items: center; box-sizing: border-box;">
           <input type="range" id="dateSlider" min="0" max="0" value="0" step="1"
-            style="width:100%; height:14px; appearance:none; -webkit-appearance:none;
-                   background:rgba(255,255,255,0.2); border-radius:8px; outline:none; cursor:pointer;" />
+            style="width: 80%; max-width: 360px; height: 16px; appearance: none; -webkit-appearance: none;
+                   background: rgba(255,255,255,0.2); border-radius: 10px; outline: none; cursor: pointer;" />
         </div>
       </div>
-      <div class="chart-wrapper" style="background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+      <div class="chart-wrapper" style="padding: 15px; height: 380px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <canvas id="summaryChart" style="background: transparent; width: 100%; height: 100%;"></canvas>
       </div>
     </div>
 
     <div style="display: flex; justify-content: center; width: 100%;">
-      <div class="chart-wrapper" style="background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px; height: 380px; width: 100%; max-width: 500px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+      <div class="chart-wrapper" style="padding: 15px; height: 380px; width: 100%; max-width: 500px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <canvas id="categoryChart" style="background: transparent; width: 100%; height: 100%;"></canvas>
       </div>
     </div>
@@ -926,9 +754,7 @@ function loadDashboardSummary() {
       } else if (currentUser && currentUser.displayName) {
         dashboardUserName = currentUser.displayName;
       }
-      if (allWalletData.length > 0) {
-        rerenderWalletCards();
-      }
+      if (allWalletData.length > 0) { rerenderWalletCards(); }
     })
     .catch(e => console.warn('user name load error:', e));
 
@@ -938,20 +764,14 @@ function loadDashboardSummary() {
     if (!isDashboardVisible()) { cleanupDashboard(); return; }
     const userData = userDoc.data() || {};
     const totalTransferredSavings = userData.totalTransferredSavings || 0;
-
     if (unsubTransactions) { try { unsubTransactions(); } catch (e) {} unsubTransactions = null; }
 
     unsubTransactions = userRef.collection("transactions").onSnapshot(snapshot => {
       if (!isDashboardVisible()) { cleanupDashboard(); return; }
 
-      let totalIncome = 0;
-      let totalExpense = 0;
-      let totalSavingsRaw = 0;
-      let incomeByCategory = {};
-      let expenseByCategory = {};
-      let dateWise = {};
-      let totalLoanTaken = 0;
-      let totalLoanRepaid = 0;
+      let totalIncome = 0, totalExpense = 0, totalSavingsRaw = 0;
+      let incomeByCategory = {}, expenseByCategory = {}, dateWise = {};
+      let totalLoanTaken = 0, totalLoanRepaid = 0;
 
       snapshot.forEach(doc => {
         const data = doc.data();
@@ -973,15 +793,11 @@ function loadDashboardSummary() {
           totalExpense += amount;
           expenseByCategory[category] = (expenseByCategory[category] || 0) + amount;
         }
-
         if (category === "সঞ্চয়") totalSavingsRaw += amount;
 
         if (!dateWise[date]) dateWise[date] = { income: 0, expense: 0 };
-        if (type === "income") {
-          dateWise[date].income += amount;
-        } else if (type === "expense") {
-          dateWise[date].expense += amount;
-        }
+        if (type === "income") { dateWise[date].income += amount; }
+        else if (type === "expense") { dateWise[date].expense += amount; }
       });
 
       let currentSavings = totalSavingsRaw - totalTransferredSavings;
@@ -999,14 +815,12 @@ function loadDashboardSummary() {
       if (elExpense) elExpense.textContent = toBanglaNumber(totalExpense);
 
       calculateTotalPercentages(totalIncome, totalExpense, balance);
-
       drawSummaryChart(totalIncome, totalExpense, balance);
       drawCategoryChart(incomeByCategory, expenseByCategory);
       drawLineChart(dateWise);
       renderLoanCard(totalLoanTaken, totalLoanRepaid);
       drawFuelGauge(savingRate);
       drawSavingTrendChart(currentSavings, totalSavingsRaw);
-
     }, err => console.error("Transactions snapshot error:", err));
   }, err => console.error("User snapshot error:", err));
 }
@@ -1019,35 +833,22 @@ let walletSliderState = { currentIndex: 0, totalSlides: 0, autoTimer: null };
 
 function loadWalletCards(db, uid) {
   if (unsubWallets) { try { unsubWallets(); } catch (e) {} unsubWallets = null; }
-
   unsubWallets = db.collection("users").doc(uid).collection("wallets")
     .onSnapshot(snapshot => {
       if (!isDashboardVisible()) { cleanupDashboard(); return; }
       allWalletData = [];
-      snapshot.forEach(doc => {
-        allWalletData.push({ id: doc.id, ...doc.data() });
-      });
-
-      // ✅ Balance অনুযায়ী sort (বেশি টাকা আগে)
+      snapshot.forEach(doc => { allWalletData.push({ id: doc.id, ...doc.data() }); });
       allWalletData.sort((a, b) => {
         const balDiff = (Number(b.balance) || 0) - (Number(a.balance) || 0);
         if (balDiff !== 0) return balDiff;
         return (a.name || '').localeCompare(b.name || '', 'bn-BD');
       });
-
       rerenderWalletCards();
-
     }, err => {
       console.error("Wallet snapshot error:", err);
       const track = document.getElementById("walletSliderTrack");
       if (track) {
-        track.innerHTML = `
-          <div class="wallet-card wallet-card-empty">
-            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;">
-              <i class="fas fa-exclamation-triangle" style="font-size:36px;margin-bottom:10px;"></i>
-              <p>ওয়ালেট লোডে সমস্যা</p>
-            </div>
-          </div>`;
+        track.innerHTML = `<div class="wallet-card wallet-card-empty"><div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;"><i class="fas fa-exclamation-triangle" style="font-size:36px;margin-bottom:10px;"></i><p>ওয়ালেট লোডে সমস্যা</p></div></div>`;
       }
     });
 }
@@ -1061,20 +862,12 @@ function rerenderWalletCards() {
   const track = document.getElementById("walletSliderTrack");
   const dotsEl = document.getElementById("walletSliderDots");
   if (!track || !dotsEl) return;
-
   stopWalletAutoSlide();
 
   if (allWalletData.length === 0) {
     updateBalanceCard(0);
     track.style.transform = 'translateX(0%)';
-    track.innerHTML = `
-      <div class="wallet-card wallet-card-empty">
-        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;">
-          <i class="fas fa-wallet" style="font-size:42px;opacity:0.5;margin-bottom:12px;"></i>
-          <p style="font-size:16px;font-weight:600;">কোনো ওয়ালেট নেই</p>
-          <p style="font-size:13px;opacity:0.8;margin-top:4px;">সেটিংস থেকে যোগ করুন</p>
-        </div>
-      </div>`;
+    track.innerHTML = `<div class="wallet-card wallet-card-empty"><div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;"><i class="fas fa-wallet" style="font-size:42px;opacity:0.5;margin-bottom:12px;"></i><p style="font-size:16px;font-weight:600;">কোনো ওয়ালেট নেই</p><p style="font-size:13px;opacity:0.8;margin-top:4px;">সেটিংস থেকে যোগ করুন</p></div></div>`;
     dotsEl.innerHTML = '';
     walletSliderState.totalSlides = 0;
     walletSliderState.currentIndex = 0;
@@ -1086,15 +879,8 @@ function rerenderWalletCards() {
   const userName = dashboardUserName || 'ব্যবহারকারী';
 
   let cardsHtml = '';
-
-  if (allWalletData.length > 1) {
-    cardsHtml += buildTotalCardHtml(totalBalance, userName);
-  }
-
-  allWalletData.forEach((w, idx) => {
-    cardsHtml += buildWalletCardHtml(w, userName, idx);
-  });
-
+  if (allWalletData.length > 1) { cardsHtml += buildTotalCardHtml(totalBalance, userName); }
+  allWalletData.forEach((w, idx) => { cardsHtml += buildWalletCardHtml(w, userName, idx); });
   track.innerHTML = cardsHtml;
 
   const totalCards = track.querySelectorAll('.wallet-card').length;
@@ -1107,10 +893,7 @@ function rerenderWalletCards() {
     const dot = document.createElement('div');
     dot.className = 'wallet-slider-dot' + (i === keepIndex ? ' active' : '');
     dot.dataset.index = i;
-    dot.addEventListener('click', () => {
-      goToWalletSlide(i);
-      restartWalletAutoSlide();
-    });
+    dot.addEventListener('click', () => { goToWalletSlide(i); restartWalletAutoSlide(); });
     dotsEl.appendChild(dot);
   }
 
@@ -1118,22 +901,18 @@ function rerenderWalletCards() {
   updateWalletSlide(keepIndex);
   void track.offsetWidth;
   track.classList.remove('dragging');
-
   setupWalletSwipe();
   restartWalletAutoSlide();
 }
 
-// ─── First-letter Capital helper ───
 function capitalizeFirst(s) {
   const str = String(s || '').trim();
   if (!str) return '';
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-// ─── Brand detect ───
 function detectWalletBrand(name, id, index) {
   const key = detectWalletBrandKey(name);
-
   const cssClassMap = {
     bkash:   { class: 'card-bkash',   brand: 'BKash',       tag: 'MFS Wallet' },
     nagad:   { class: 'card-nagad',   brand: 'Nagad',       tag: 'MFS Wallet' },
@@ -1162,9 +941,7 @@ function detectWalletBrand(name, id, index) {
     prime:   { class: 'card-prime',   brand: 'Prime Bank',         tag: 'MyPrime' },
     bank:    { class: 'card-bank',    brand: capitalizeFirst(name) || 'Bank', tag: 'Bank' }
   };
-
   if (key && cssClassMap[key]) return cssClassMap[key];
-
   const colors = ['card-purple', 'card-pink', 'card-amber', 'card-lime', 'card-teal', 'card-slate', 'card-cyan', 'card-indigo', 'card-rose'];
   return {
     class: colors[(index || 0) % colors.length],
@@ -1173,14 +950,11 @@ function detectWalletBrand(name, id, index) {
   };
 }
 
-// ─── Wallet Card HTML ───
 function buildWalletCardHtml(w, userName, index) {
   const brand = detectWalletBrand(w.name, w.id, index);
   const bal = Number(w.balance) || 0;
-
   const accountNo = (w.accountNo && String(w.accountNo).trim()) ? String(w.accountNo).trim() : '';
   const displayNo = accountNo ? accountNo.replace(/(.{4})/g, '$1 ').trim() : 'অ্যাকাউন্ট নম্বর নেই';
-
   return `
     <div class="wallet-card ${brand.class}">
       <div class="card-header">
@@ -1190,7 +964,6 @@ function buildWalletCardHtml(w, userName, index) {
         </div>
         <span class="tag">${escapeHtml(brand.tag || 'ওয়ালেট')}</span>
       </div>
-
       <div class="card-middle">
         <div class="balance-label">বর্তমান ব্যালেন্স</div>
         <div class="balance-amount">
@@ -1198,7 +971,6 @@ function buildWalletCardHtml(w, userName, index) {
           <span>${toBanglaNumber(bal)}</span>
         </div>
       </div>
-
       <div class="card-footer">
         <div class="account-info">
           <span class="label">অ্যাকাউন্ট</span>
@@ -1213,11 +985,9 @@ function buildWalletCardHtml(w, userName, index) {
   `;
 }
 
-// ─── Total Card HTML (✅ % সহ) ───
 function buildTotalCardHtml(total, userName) {
   const pct = Number(window._currentBalancePercent) || 0;
   const pctMeta = _getPctMeta(pct);
-
   return `
     <div class="wallet-card card-total">
       <div class="card-header">
@@ -1227,29 +997,18 @@ function buildTotalCardHtml(total, userName) {
         </div>
         <span class="tag">মোট</span>
       </div>
-
       <div class="card-middle">
         <div class="balance-label">সব ওয়ালেটের সমষ্টি</div>
         <div class="balance-amount">
           <span class="currency">৳</span>
           <span>${toBanglaNumber(total)}</span>
         </div>
-        <div id="totalCardPct" style="
-          display: inline-flex; align-items: center; gap: 4px;
-          margin-top: 5px; padding: 3px 9px;
-          background: ${pctMeta.color}25;
-          border: 1px solid ${pctMeta.color}55;
-          border-radius: 6px;
-          font-size: 10px; font-weight: 700;
-          color: ${pctMeta.color};
-          white-space: nowrap;
-        ">
+        <div id="totalCardPct" style="display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 3px 9px; background: ${pctMeta.color}25; border: 1px solid ${pctMeta.color}55; border-radius: 6px; font-size: 10px; font-weight: 700; color: ${pctMeta.color}; white-space: nowrap;">
           <i class="fas ${pctMeta.icon}" style="font-size:9px;"></i>
           <span>${pctMeta.text}</span>
           <span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>
         </div>
       </div>
-
       <div class="card-footer">
         <div class="account-info">
           <span class="label">ওয়ালেট</span>
@@ -1264,11 +1023,9 @@ function buildTotalCardHtml(total, userName) {
   `;
 }
 
-// ─── % meta helper ───
 function _getPctMeta(pct) {
   pct = Number(pct) || 0;
-  const isUp = pct > 0;
-  const isDown = pct < 0;
+  const isUp = pct > 0, isDown = pct < 0;
   const color = isUp ? '#10b981' : isDown ? '#ef4444' : '#94a3b8';
   const icon = isUp ? 'fa-caret-up' : isDown ? 'fa-caret-down' : 'fa-minus';
   const sign = pct > 0 ? '+' : '';
@@ -1276,20 +1033,14 @@ function _getPctMeta(pct) {
   return { color, icon, text };
 }
 
-// ─── Total card-এর % live update ───
 function updateTotalCardPct(pct) {
   const el = document.getElementById('totalCardPct');
   if (!el) return;
-
   const meta = _getPctMeta(pct);
   el.style.background = `${meta.color}25`;
   el.style.borderColor = `${meta.color}55`;
   el.style.color = meta.color;
-  el.innerHTML = `
-    <i class="fas ${meta.icon}" style="font-size:9px;"></i>
-    <span>${meta.text}</span>
-    <span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>
-  `;
+  el.innerHTML = `<i class="fas ${meta.icon}" style="font-size:9px;"></i><span>${meta.text}</span><span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>`;
 }
 
 function escapeHtml(s) {
@@ -1324,11 +1075,8 @@ function setupWalletSwipe() {
   const getX = (e) => e.touches ? e.touches[0].clientX : e.clientX;
 
   const onStart = (e) => {
-    dragging = true;
-    startX = getX(e);
-    diffX = 0;
-    track.classList.add("dragging");
-    stopWalletAutoSlide();
+    dragging = true; startX = getX(e); diffX = 0;
+    track.classList.add("dragging"); stopWalletAutoSlide();
   };
   const onMove = (e) => {
     if (!dragging) return;
@@ -1339,8 +1087,7 @@ function setupWalletSwipe() {
   };
   const onEnd = () => {
     if (!dragging) return;
-    dragging = false;
-    track.classList.remove("dragging");
+    dragging = false; track.classList.remove("dragging");
     if (diffX < -50) goToWalletSlide(walletSliderState.currentIndex + 1);
     else if (diffX > 50) goToWalletSlide(walletSliderState.currentIndex - 1);
     else updateWalletSlide(walletSliderState.currentIndex);
@@ -1364,7 +1111,6 @@ function stopWalletAutoSlide() {
   }
 }
 
-// ✅ ১২ সেকেন্ডে slider change
 function restartWalletAutoSlide() {
   stopWalletAutoSlide();
   if (walletSliderState.totalSlides <= 1) return;
@@ -1372,7 +1118,7 @@ function restartWalletAutoSlide() {
     if (!isDashboardVisible()) { stopWalletAutoSlide(); return; }
     const next = (walletSliderState.currentIndex + 1) % walletSliderState.totalSlides;
     goToWalletSlide(next);
-  }, 12000);  // ← 4.5s থেকে 12s
+  }, 12000);
 }
 
 
@@ -1386,14 +1132,9 @@ function calculateTotalPercentages(totalIncome, totalExpense, balance) {
     expensePercent = Math.min(Math.round((totalExpense / totalIncome) * 100), 999);
     balancePercent = Math.round((balance / totalIncome) * 100);
   }
-
-  // ✅ Global storage (total card-এ ব্যবহার হবে)
   window._currentBalancePercent = balancePercent;
-
   updateTrendUI('trendIncome', incomePercent, 'income');
   updateTrendUI('trendExpense', expensePercent, 'expense');
-
-  // ✅ Total card-এর % live update
   updateTotalCardPct(balancePercent);
 }
 
@@ -1412,16 +1153,9 @@ function updateTrendUI(elementId, trendValue, type) {
     parent.className = 'trend down';
     if (icon) icon.className = 'fas fa-caret-up';
   } else {
-    if (trendValue > 0) {
-      parent.className = 'trend up';
-      if (icon) icon.className = 'fas fa-caret-up';
-    } else if (trendValue < 0) {
-      parent.className = 'trend down';
-      if (icon) icon.className = 'fas fa-caret-down';
-    } else {
-      parent.className = 'trend';
-      if (icon) icon.className = 'fas fa-minus';
-    }
+    if (trendValue > 0) { parent.className = 'trend up'; if (icon) icon.className = 'fas fa-caret-up'; }
+    else if (trendValue < 0) { parent.className = 'trend down'; if (icon) icon.className = 'fas fa-caret-down'; }
+    else { parent.className = 'trend'; if (icon) icon.className = 'fas fa-minus'; }
   }
 }
 
@@ -1456,7 +1190,16 @@ function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
   const options = {
     chart: { height: 320, type: "radialBar", fontFamily: 'SolaimanLipi, sans-serif', background: 'transparent' },
     series: [savingPercent], labels: ["সেভিংস পুল"], colors: [color],
-    plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: "60%" }, track: { background: "rgba(0, 0, 0, 0.1)", startAngle: -135, endAngle: 135 }, dataLabels: { name: { fontSize: "16px", color: "#ffffff", offsetY: 30 }, value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function () { return toBanglaNumber(currentSavings) + " ৳"; } } } } },
+    plotOptions: {
+      radialBar: {
+        startAngle: -135, endAngle: 135, hollow: { size: "60%" },
+        track: { background: "rgba(255, 255, 255, 0.18)", startAngle: -135, endAngle: 135 },
+        dataLabels: {
+          name: { fontSize: "16px", color: "#ffffff", offsetY: 30 },
+          value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function () { return toBanglaNumber(currentSavings) + " ৳"; } }
+        }
+      }
+    },
     fill: { type: "solid" }, stroke: { lineCap: "round" }
   };
   savingTrendGaugeInstance = new ApexCharts(container, options);
@@ -1478,7 +1221,16 @@ function drawFuelGauge(savingRate) {
   const options = {
     chart: { height: 320, type: "radialBar", fontFamily: 'SolaimanLipi, sans-serif', background: 'transparent' },
     series: [safeRate], labels: ["সঞ্চয় হার (%)"], colors: [color],
-    plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: "60%" }, track: { background: "rgba(0, 0, 0, 0.1)", startAngle: -135, endAngle: 135 }, dataLabels: { name: { fontSize: "16px", color: "#ffffff", offsetY: 30 }, value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function (val) { return toBanglaNumber(val) + " %"; } } } } },
+    plotOptions: {
+      radialBar: {
+        startAngle: -135, endAngle: 135, hollow: { size: "60%" },
+        track: { background: "rgba(255, 255, 255, 0.18)", startAngle: -135, endAngle: 135 },
+        dataLabels: {
+          name: { fontSize: "16px", color: "#ffffff", offsetY: 30 },
+          value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function (val) { return toBanglaNumber(val) + " %"; } }
+        }
+      }
+    },
     fill: { type: "solid" }, stroke: { lineCap: "round" }
   };
   fuelGaugeInstance = new ApexCharts(container, options);
@@ -1499,7 +1251,7 @@ function drawSummaryChart(income, expense, balance) {
   window._summaryChartInstance = new Chart(ctx, {
     type: 'bar',
     data: { labels: ['আয়', 'ব্যয়', 'অবশিষ্ট'], datasets: [{ data: [Number(income)||0, Number(expense)||0, Number(balance)||0], backgroundColor: ['#4caf50', '#f44336', '#2196f3'], borderRadius: 6 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { color: 'white', font: { weight: 'bold', size: 16 }, anchor: 'end', align: 'start', formatter: function (value) { return '৳' + toBanglaNumber(value); } } }, scales: { y: { beginAtZero: true, ticks: { display: false }, grid: { color: 'rgba(255,255,255,0.1)' } }, x: { ticks: { color: 'white', font: { size: 14, weight: 'bold' } } } } },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { color: 'white', font: { weight: 'bold', size: 16 }, anchor: 'end', align: 'start', formatter: function (value) { return '৳' + toBanglaNumber(value); } } }, scales: { y: { beginAtZero: true, ticks: { display: false }, grid: { color: 'rgba(255,255,255,0.15)' } }, x: { ticks: { color: 'white', font: { size: 14, weight: 'bold' } } } } },
     plugins: [ChartDataLabels]
   });
 }
@@ -1521,7 +1273,6 @@ function drawCategoryChart(incomeData, expenseData) {
 
   const incomeColorMap  = buildCategoryColorMap(incomeCategories, INCOME_SHADES);
   const expenseColorMap = buildCategoryColorMap(expenseCategories, EXPENSE_SHADES);
-
   const colors = [
     ...incomeCategories.map(c => incomeColorMap[c]),
     ...expenseCategories.map(c => expenseColorMap[c])
@@ -1542,9 +1293,7 @@ function drawCategoryChart(incomeData, expenseData) {
       datasets: [{
         data: hasData ? values : [1],
         backgroundColor: hasData ? colors : ['#555'],
-        borderWidth: 2,
-        hoverOffset: hasData ? 15 : 0,
-        borderColor: '#fff'
+        borderWidth: 2, hoverOffset: hasData ? 15 : 0, borderColor: '#fff'
       }]
     },
     options: {
@@ -1625,17 +1374,14 @@ function renderLoanCard(totalTaken, totalRepaid) {
        <i class="fas fa-hand-holding-usd"></i>
         <span>লোন সারসংক্ষেপ</span>
       </div>
-
       <div class="loan-dash-main">
         <div class="loan-dash-amount">${headline}</div>
         <div class="loan-dash-sub">${subline}</div>
       </div>
-
       <div class="loan-dash-progress">
         <div class="loan-dash-bar" style="background:${trackColor};"><div class="loan-dash-fill" style="width:${percent}%; background:${color}; border-right:${percent > 0 && percent < 100 ? '3px solid #fff' : 'none'};"></div></div>
         <div class="loan-dash-percent" style="color:${color};">পরিশোধ হয়েছে ${toBanglaNumber(percent)}%</div>
       </div>
-
       <div class="loan-dash-stats">
         <div class="loan-dash-stat">
           <span class="loan-dash-stat-label"><i class="fas fa-arrow-down"></i> লোন গ্রহণ</span>
@@ -1671,7 +1417,7 @@ const infoBoxPlugin = {
       const h = info.lines.length * lineH + padY * 2 - 4;
       const bx = chartArea.left + 6; const by = chartArea.top + 6;
       ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 10); else ctx.rect(bx, by, w, h);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'; ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.20)'; ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)'; ctx.lineWidth = 1; ctx.stroke();
 
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       info.lines.forEach((l, i) => { ctx.fillStyle = l.color; ctx.fillText(l.text, bx + padX, by + padY + lineH * i + lineH / 2 - 2); });
@@ -1700,80 +1446,34 @@ function drawLineChart(dateData) {
     data: {
       labels: sortedDates,
       datasets: [
-        {
-          label: 'আয়',
-          data: incomeData,
-          borderColor: '#4caf50',
-          backgroundColor: 'rgba(76, 175, 80, 0.25)',
-          pointBackgroundColor: '#4caf50',
-          pointBorderColor: '#fff',
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          tension: 0.4,
-          fill: true,
-          borderWidth: 2
-        },
-        {
-          label: 'ব্যয়',
-          data: expenseData,
-          borderColor: '#f44336',
-          backgroundColor: 'rgba(244, 67, 54, 0.25)',
-          pointBackgroundColor: '#f44336',
-          pointBorderColor: '#fff',
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          tension: 0.4,
-          fill: true,
-          borderWidth: 2
-        }
+        { label: 'আয়', data: incomeData, borderColor: '#4caf50', backgroundColor: 'rgba(76, 175, 80, 0.30)', pointBackgroundColor: '#4caf50', pointBorderColor: '#fff', pointRadius: 3, pointHoverRadius: 5, tension: 0.4, fill: true, borderWidth: 2 },
+        { label: 'ব্যয়', data: expenseData, borderColor: '#f44336', backgroundColor: 'rgba(244, 67, 54, 0.30)', pointBackgroundColor: '#f44336', pointBorderColor: '#fff', pointRadius: 3, pointHoverRadius: 5, tension: 0.4, fill: true, borderWidth: 2 }
       ]
     },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      responsive: true, maintainAspectRatio: false,
       layout: { padding: { top: 4, right: 6, bottom: 0, left: 0 } },
       interaction: { mode: 'nearest', axis: 'x', intersect: false },
       plugins: {
-        tooltip: {
-          mode: 'index',
-          intersect: false,
-          bodyFont: { size: 13 },
-          titleFont: { size: 14 },
-          padding: 10
-        },
+        tooltip: { mode: 'index', intersect: false, bodyFont: { size: 13 }, titleFont: { size: 14 }, padding: 10 },
         legend: {
           position: 'top',
-          labels: {
-            font: { family: 'SolaimanLipi, Arial', size: 12, weight: 'bold' },
-            color: '#ffffff',
-            padding: 6,
-            boxWidth: 10,
-            boxHeight: 10,
-            usePointStyle: true,
-            pointStyle: 'circle'
-          }
+          labels: { font: { family: 'SolaimanLipi, Arial', size: 12, weight: 'bold' }, color: '#ffffff', padding: 6, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle' }
         }
       },
       scales: {
-        x: {
-          grid: { display: false },
-          ticks: { color: '#ffffff', font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }
-        },
+        x: { grid: { display: false }, ticks: { color: '#ffffff', font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } },
         y: {
-          beginAtZero: true,
-          min: 0,
+          beginAtZero: true, min: 0,
           ticks: {
-            maxTicksLimit: 5,
-            color: '#ffffff',
-            font: { size: 10 },
-            padding: 4,
+            maxTicksLimit: 5, color: '#ffffff', font: { size: 10 }, padding: 4,
             callback: function (value) {
               const num = Number(value) || 0;
               if (num >= 1000) return '৳' + (num / 1000).toFixed(1) + 'k';
               return '৳' + num;
             }
           },
-          grid: { color: 'rgba(255, 255, 255, 0.15)' }
+          grid: { color: 'rgba(255, 255, 255, 0.20)' }
         }
       }
     },
@@ -1815,7 +1515,12 @@ function setupSlider(dateData, sortedDates) {
     const income = (dateData[date] && dateData[date].income) || 0;
     const expense = (dateData[date] && dateData[date].expense) || 0;
     lineChartInstance.$info = {
-      index, lines: [ { text: `তারিখ: ${convertToBanglaNumber(date)}`, color: '#ffffff' }, { text: `আয়: ৳${convertToBanglaNumber(income)}`, color: '#22c55e' }, { text: `ব্যয়: ৳${convertToBanglaNumber(expense)}`, color: '#ef4444' }, { text: `অবশিষ্ট: ৳${convertToBanglaNumber(income - expense)}`, color: '#3b82f6' } ]
+      index, lines: [
+        { text: `তারিখ: ${convertToBanglaNumber(date)}`, color: '#ffffff' },
+        { text: `আয়: ৳${convertToBanglaNumber(income)}`, color: '#22c55e' },
+        { text: `ব্যয়: ৳${convertToBanglaNumber(expense)}`, color: '#ef4444' },
+        { text: `অবশিষ্ট: ৳${convertToBanglaNumber(income - expense)}`, color: '#3b82f6' }
+      ]
     };
     lineChartInstance.update('none');
   });
