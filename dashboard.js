@@ -319,22 +319,39 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
     }
     .wallet-card .balance-amount .currency { font-size: 14px; font-weight: 600; opacity: 0.9; }
 
-    /* ✅ সঞ্চয় হার বার (শুধু Total কার্ডে) — কার্ড হোল্ডারের ঠিক উপরে */
+    /* ✅ Total কার্ডের মাঝের অংশ: বামে ব্যালেন্স, ডানে বড় সঞ্চয় হার সংখ্যা */
+    .wallet-card .card-middle-split {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .wallet-card .middle-main { min-width: 0; flex: 1; }
+    .wallet-card .saving-big {
+      flex-shrink: 0; text-align: right; line-height: 1;
+    }
+    .wallet-card .saving-big-num {
+      font-size: 44px; font-weight: 800; letter-spacing: -1px; color: #ffffff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+    .wallet-card .saving-big-num small {
+      font-size: 20px; font-weight: 700; margin-left: 1px; letter-spacing: 0;
+    }
+    .wallet-card .saving-big-label {
+      display: inline-flex; align-items: center; gap: 5px; margin-top: 6px;
+      font-size: 9px; letter-spacing: 1.2px; text-transform: uppercase;
+      font-weight: 700; opacity: 0.95;
+    }
+    .wallet-card .saving-big-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+    }
+
+    /* ✅ সঞ্চয় হার বার (মোটা) — কার্ড হোল্ডারের ঠিক উপরে */
     .wallet-card .saving-bar-wrap {
-      position: relative; z-index: 2; margin-bottom: 8px;
-    }
-    .wallet-card .saving-bar-head {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 9px; letter-spacing: 0.8px; text-transform: uppercase;
-      font-weight: 600; opacity: 0.95; margin-bottom: 4px;
-    }
-    .wallet-card .saving-bar-head strong {
-      font-size: 10px; letter-spacing: 0; font-weight: 800;
+      position: relative; z-index: 2; margin-bottom: 10px;
     }
     .wallet-card .saving-bar-track {
-      height: 7px; border-radius: 999px; overflow: hidden;
+      height: 12px; border-radius: 999px; overflow: hidden;
       background: rgba(0, 0, 0, 0.28);
-      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.15);
     }
     .wallet-card .saving-bar-fill {
       height: 100%; border-radius: 999px;
@@ -385,7 +402,9 @@ window.getWalletBrandStyle = function (name, fallbackIndex) {
       .wallet-card .holder-name { font-size: 10px; }
       .wallet-card .chip { width: 36px; height: 28px; }
       .wallet-card .tag { font-size: 8px; padding: 3px 7px; }
-      .wallet-card .saving-bar-wrap { margin-bottom: 6px; }
+      .wallet-card .saving-bar-wrap { margin-bottom: 8px; }
+      .wallet-card .saving-big-num { font-size: 36px; }
+      .wallet-card .saving-big-num small { font-size: 17px; }
     }
   `;
   document.head.appendChild(style);
@@ -1028,7 +1047,7 @@ function buildWalletCardHtml(w, userName, index) {
   `;
 }
 
-// ✅ Total কার্ড — কার্ড হোল্ডারের উপরে সঞ্চয় হারের অনুভূমিক বার
+// ✅ Total কার্ড — ডানে বড় সঞ্চয় হার সংখ্যা + কার্ড হোল্ডারের উপরে মোটা অনুভূমিক বার
 function buildTotalCardHtml(total, userName) {
   const pct = Number(window._currentBalancePercent) || 0;
   const pctMeta = _getPctMeta(pct);
@@ -1042,26 +1061,33 @@ function buildTotalCardHtml(total, userName) {
         </div>
         <span class="tag">মোট</span>
       </div>
-      <div class="card-middle">
-        <div class="balance-label">সব ওয়ালেটের সমষ্টি</div>
-        <div class="balance-amount">
-          <span class="currency">৳</span>
-          <span>${toBanglaNumber(total)}</span>
+
+      <div class="card-middle card-middle-split">
+        <div class="middle-main">
+          <div class="balance-label">সব ওয়ালেটের সমষ্টি</div>
+          <div class="balance-amount">
+            <span class="currency">৳</span>
+            <span>${toBanglaNumber(total)}</span>
+          </div>
+          <div id="totalCardPct" style="display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 3px 9px; background: ${pctMeta.color}25; border: 1px solid ${pctMeta.color}55; border-radius: 6px; font-size: 10px; font-weight: 700; color: ${pctMeta.color}; white-space: nowrap;">
+            <i class="fas ${pctMeta.icon}" style="font-size:9px;"></i>
+            <span>${pctMeta.text}</span>
+            <span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>
+          </div>
         </div>
-        <div id="totalCardPct" style="display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 3px 9px; background: ${pctMeta.color}25; border: 1px solid ${pctMeta.color}55; border-radius: 6px; font-size: 10px; font-weight: 700; color: ${pctMeta.color}; white-space: nowrap;">
-          <i class="fas ${pctMeta.icon}" style="font-size:9px;"></i>
-          <span>${pctMeta.text}</span>
-          <span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>
+
+        <div class="saving-big">
+          <div class="saving-big-num"><span id="totalCardSavingNum">${sbMeta.num}</span><small>%</small></div>
+          <div class="saving-big-label">
+            <span class="saving-big-dot" id="totalCardSavingDot" style="background:${sbMeta.color};"></span>
+            <span>সঞ্চয় হার</span>
+          </div>
         </div>
       </div>
 
       <div class="saving-bar-wrap">
-        <div class="saving-bar-head">
-          <span>সঞ্চয় হার</span>
-          <strong id="totalCardSavingText">${sbMeta.text}</strong>
-        </div>
         <div class="saving-bar-track">
-          <div class="saving-bar-fill" id="totalCardSavingFill" style="width:${sbMeta.rate}%; background:${sbMeta.color}; box-shadow: 0 0 8px ${sbMeta.color};"></div>
+          <div class="saving-bar-fill" id="totalCardSavingFill" style="width:${sbMeta.rate}%; min-width:${sbMeta.rate > 0 ? '12px' : '0'}; background:${sbMeta.color}; box-shadow: 0 0 8px ${sbMeta.color};"></div>
         </div>
       </div>
 
@@ -1099,25 +1125,28 @@ function updateTotalCardPct(pct) {
   el.innerHTML = `<i class="fas ${meta.icon}" style="font-size:9px;"></i><span>${meta.text}</span><span style="font-weight:500; opacity:0.85; color:#ffffff; font-size:9px;">আয়ের তুলনায়</span>`;
 }
 
-// ✅ সঞ্চয় হার বারের মেটা (০–১০০, গেজের মতোই getColor রঙ)
+// ✅ সঞ্চয় হারের মেটা (০–১০০, গেজের মতোই getColor রঙ)
 function _getSavingBarMeta(rate) {
   const r = Math.max(0, Math.min(100, Math.round(Number(rate) || 0)));
-  return { rate: r, color: getColor(r), text: `${toBanglaNumber(r)}%` };
+  return { rate: r, color: getColor(r), num: toBanglaNumber(r) };
 }
 
-// ✅ লাইভ আপডেট — Total কার্ডের বার (কার্ড আছে কিনা না দেখে মান সংরক্ষণ করে)
+// ✅ লাইভ আপডেট — বড় সংখ্যা, রঙিন ডট ও মোটা বার (কার্ড আছে কিনা না দেখে মান সংরক্ষণ করে)
 function updateTotalCardSavingBar(rate) {
   const meta = _getSavingBarMeta(rate);
   window._currentSavingRate = meta.rate; // কার্ড পরে আবার বানালেও এই মান ব্যবহার হবে
 
   const fill = document.getElementById('totalCardSavingFill');
-  const txt = document.getElementById('totalCardSavingText');
+  const num = document.getElementById('totalCardSavingNum');
+  const dot = document.getElementById('totalCardSavingDot');
   if (fill) {
     fill.style.width = meta.rate + '%';
+    fill.style.minWidth = meta.rate > 0 ? '12px' : '0';
     fill.style.background = meta.color;
     fill.style.boxShadow = `0 0 8px ${meta.color}`;
   }
-  if (txt) txt.textContent = meta.text;
+  if (num) num.textContent = meta.num;
+  if (dot) dot.style.background = meta.color;
 }
 
 function escapeHtml(s) {
