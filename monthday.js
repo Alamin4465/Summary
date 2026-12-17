@@ -1,5 +1,5 @@
 // ============================================
-// monthday.js — সম্পূর্ণ (rowspan align fix)
+// monthday.js — সম্পূর্ণ (Real-time onSnapshot + rowspan fix)
 // ============================================
 
 // 🔧 global chart instances (leak প্রতিরোধ)
@@ -7,8 +7,33 @@ let _monthdayFilterChart = null;
 let _monthdayTypeChart = null;
 let _monthdaySummaryChart = null;
 
-// 🔧 category listener cleanup (leak প্রতিরোধ)
+// 🔧 listener unsubscribe handles (leak প্রতিরোধ)
 let _monthdayCategoryUnsub = null;
+let _monthdayTypeUnsub = null;
+let _monthdayDateUnsubs = [];
+let _monthdayMonthUnsubs = [];
+let _monthdayDailySummaryUnsubs = [];
+let _monthdayMonthlySummaryUnsubs = [];
+
+// ✅ সব লিসেনার ক্লিনআপ
+function _cleanupAllMonthdayListeners() {
+  [_monthdayDateUnsubs, _monthdayMonthUnsubs, _monthdayDailySummaryUnsubs, _monthdayMonthlySummaryUnsubs]
+    .forEach(arr => {
+      arr.forEach(fn => { try { fn(); } catch(e){} });
+      arr.length = 0;
+    });
+  if (_monthdayTypeUnsub)     { try { _monthdayTypeUnsub(); }     catch(e){} _monthdayTypeUnsub = null; }
+  if (_monthdayCategoryUnsub) { try { _monthdayCategoryUnsub(); } catch(e){} _monthdayCategoryUnsub = null; }
+}
+
+// ✅ শুধু তারিখ/মাসের লিসেনার ক্লিনআপ
+function _cleanupDateMonthListeners() {
+  [_monthdayDateUnsubs, _monthdayMonthUnsubs, _monthdayDailySummaryUnsubs, _monthdayMonthlySummaryUnsubs]
+    .forEach(arr => {
+      arr.forEach(fn => { try { fn(); } catch(e){} });
+      arr.length = 0;
+    });
+}
 
 function transactionFilter() {
   const content = document.getElementById('content');
@@ -19,15 +44,12 @@ function transactionFilter() {
   if (_monthdayTypeChart)   { try { _monthdayTypeChart.destroy(); }   catch(e){} _monthdayTypeChart = null; }
   if (_monthdaySummaryChart){ try { _monthdaySummaryChart.destroy(); }catch(e){} _monthdaySummaryChart = null; }
 
-  // 🔧 পুরনো category listener unsubscribe
-  if (_monthdayCategoryUnsub) {
-    try { _monthdayCategoryUnsub(); } catch(e) {}
-    _monthdayCategoryUnsub = null;
-  }
+  // 🔧 পুরনো সব listener unsubscribe
+  _cleanupAllMonthdayListeners();
 
   content.innerHTML = `
    <style>
-     /* ✅ rowspan সেলের লেখা মাঝ বরাবর — উপরে/নিচে চলে না */
+     /* ✅ rowspan সেলের লেখা মাঝ বরাবর */
      #monthlySummary {
        border-collapse: collapse;
        table-layout: fixed;
@@ -142,7 +164,6 @@ function transactionFilter() {
 
   const db = firebase.firestore();
 
-  // ✅ ৳ সবসময় সামনে
   function formatTaka(amount) {
     const num = Number(amount);
     if (!Number.isFinite(num)) return "৳০";
@@ -176,6 +197,7 @@ function transactionFilter() {
   resetBtn?.addEventListener("click", () => {
     if (dateFilter) dateFilter.value = "";
     if (monthFilter) monthFilter.value = "";
+    _cleanupDateMonthListeners();
     if (filteredTable) filteredTable.innerHTML = "<tr><td colspan='4' class='message'>ফিল্টার প্রয়োগ করুন</td></tr>";
     if (summaryEl) {
       summaryEl.innerHTML = '';
@@ -187,6 +209,8 @@ function transactionFilter() {
 
   dateFilter?.addEventListener("change", () => {
     if (monthFilter) monthFilter.value = "";
+    _cleanupDateMonthListeners(); // ✅ পুরনো date+month listener বন্ধ
+
     const date = dateFilter.value;
     const user = firebase.auth().currentUser;
     if (user && date) {
@@ -197,6 +221,8 @@ function transactionFilter() {
 
   monthFilter?.addEventListener("change", () => {
     if (dateFilter) dateFilter.value = "";
+    _cleanupDateMonthListeners(); // ✅ পুরনো date+month listener বন্ধ
+
     const month = monthFilter.value;
     const user = firebase.auth().currentUser;
     if (user && month) {
@@ -265,11 +291,18 @@ function transactionFilter() {
     loadFilteredTransactionsAndDrawChart();
   }
 
-  async function loadFilteredTransactionsAndDrawChart() {
+  // ✅ Real-time — onSnapshot
+  function loadFilteredTransactionsAndDrawChart() {
     const typeSelector = document.getElementById("typeSelector");
     const categorySelector = document.getElementById("categorySelector");
     const tbody = document.querySelector("#typeFilteredTable tbody");
     if (!typeSelector || !categorySelector || !tbody) return;
+
+    // 🔧 পুরনো listener বন্ধ
+    if (_monthdayTypeUnsub) {
+      try { _monthdayTypeUnsub(); } catch(e) {}
+      _monthdayTypeUnsub = null;
+    }
 
     const selectedType = typeSelector.value;
     const selectedCategory = categorySelector.value;
@@ -288,16 +321,16 @@ function transactionFilter() {
       return;
     }
 
-    try {
-      let query = db.collection("users").doc(currentUser.uid)
-        .collection("transactions")
-        .where("type", "==", selectedType);
+    let query = db.collection("users").doc(currentUser.uid)
+      .collection("transactions")
+      .where("type", "==", selectedType);
 
-      if (selectedCategory) {
-        query = query.where("category", "==", selectedCategory);
-      }
+    if (selectedCategory) {
+      query = query.where("category", "==", selectedCategory);
+    }
 
-      const snapshot = await query.get();
+    // ✅ Real-time listener
+    _monthdayTypeUnsub = query.onSnapshot(snapshot => {
       const transactions = snapshot.docs
         .map(doc => ({ id: doc.id, ...doc.data() }))
         .filter(tx => !isTransfer(tx))
@@ -339,11 +372,11 @@ function transactionFilter() {
 
       drawTypeCategoryLineChart(selectedType, transactions, selectedCategory);
 
-    } catch (error) {
+    }, error => {
       console.error("Firestore Error:", error);
       tbody.innerHTML = `<tr><td colspan="3" class="error">ডেটা লোডে সমস্যা: ${error.code || error.message}</td></tr>`;
       clearTypeChart();
-    }
+    });
   }
 
   function drawTypeCategoryLineChart(type, transactions, selectedCategory = '') {
@@ -530,17 +563,21 @@ function transactionFilter() {
     }
   }
 
-  // ============== তারিখ ফিল্টার — ক্যাটাগরি অনুযায়ী মোট ==============
+  // ============== তারিখ ফিল্টার — Real-time, ক্যাটাগরি অনুযায়ী মোট ==============
   function filterByDate(userId, date) {
     const tbody = document.querySelector("#filteredTable tbody");
     if (!tbody) return;
-    tbody.innerHTML = "";
 
-    db.collection("users").doc(userId)
+    // 🔧 পুরনো date listener বন্ধ
+    _monthdayDateUnsubs.forEach(fn => { try { fn(); } catch(e){} });
+    _monthdayDateUnsubs.length = 0;
+
+    tbody.innerHTML = "<tr><td colspan='4' class='message'>লোড হচ্ছে...</td></tr>";
+
+    const unsub = db.collection("users").doc(userId)
       .collection("transactions")
       .where("date", "==", date)
-      .get()
-      .then(snapshot => {
+      .onSnapshot(snapshot => {
         const categoryTotals = {};
 
         snapshot.forEach(doc => {
@@ -559,6 +596,7 @@ function transactionFilter() {
           return;
         }
 
+        tbody.innerHTML = "";
         let grandIncome = 0, grandExpense = 0;
 
         entries
@@ -590,18 +628,24 @@ function transactionFilter() {
           <td><strong>${formatTaka(grandExpense)}</strong></td>
         `;
         tbody.appendChild(totalRow);
-      })
-      .catch(err => {
+      }, err => {
         console.error("filterByDate error:", err);
         tbody.innerHTML = `<tr><td colspan='4' class='message'>লোডে সমস্যা: ${err.code || err.message}</td></tr>`;
       });
+
+    _monthdayDateUnsubs.push(unsub);
   }
 
-  // ============== মাস ফিল্টার — আগের মতোই ==============
+  // ============== মাস ফিল্টার — Real-time, আগের মতোই ==============
   function filterByMonth(userId, month) {
     const tbody = document.querySelector("#filteredTable tbody");
     if (!tbody) return;
-    tbody.innerHTML = "";
+
+    // 🔧 পুরনো month listener বন্ধ
+    _monthdayMonthUnsubs.forEach(fn => { try { fn(); } catch(e){} });
+    _monthdayMonthUnsubs.length = 0;
+
+    tbody.innerHTML = "<tr><td colspan='4' class='message'>লোড হচ্ছে...</td></tr>";
 
     const monthPrefix = month;
     const nextMonth = (() => {
@@ -618,12 +662,11 @@ function transactionFilter() {
       return;
     }
 
-    db.collection("users").doc(userId)
+    const unsub = db.collection("users").doc(userId)
       .collection("transactions")
       .where("date", ">=", monthPrefix + "-01")
       .where("date", "<", nextMonth + "-01")
-      .get()
-      .then(snapshot => {
+      .onSnapshot(snapshot => {
         const sorted = snapshot.docs
           .map(doc => ({ id: doc.id, ...doc.data() }))
           .filter(d => !isTransfer(d))
@@ -634,6 +677,7 @@ function transactionFilter() {
           return;
         }
 
+        tbody.innerHTML = "";
         sorted.forEach(data => {
           const income = data.type === "income" ? formatTaka(data.amount) : "";
           const expense = data.type === "expense" ? formatTaka(data.amount) : "";
@@ -652,37 +696,37 @@ function transactionFilter() {
           `;
           tbody.appendChild(row);
         });
-      })
-      .catch(err => {
+      }, err => {
         console.error("filterByMonth error:", err);
         tbody.innerHTML = `<tr><td colspan='4' class='message'>লোডে সমস্যা: ${err.code || err.message}</td></tr>`;
       });
+
+    _monthdayMonthUnsubs.push(unsub);
   }
 
-  // ============== Daily Summary ==============
+  // ============== Daily Summary — Real-time ==============
   function calculateDailySummary(userId, date) {
+    // 🔧 পুরনো daily summary listener বন্ধ
+    _monthdayDailySummaryUnsubs.forEach(fn => { try { fn(); } catch(e){} });
+    _monthdayDailySummaryUnsubs.length = 0;
+
     const ref = db.collection("users").doc(userId).collection("transactions");
 
-    Promise.all([
-      ref.where("date", "<", date).get(),
-      ref.where("date", "==", date).get()
-    ]).then(([prevSnap, todaySnap]) => {
+    // ✅ একটি query: date <= নির্বাচিত তারিখ (আগের সব + আজ)
+    const unsub = ref.where("date", "<=", date).onSnapshot(snapshot => {
       let income = 0, expense = 0, prevBalance = 0;
 
-      prevSnap.forEach(doc => {
+      snapshot.forEach(doc => {
         const d = doc.data();
         if (isTransfer(d)) return;
         const amt = Number(d.amount) || 0;
-        if (d.type === "income") prevBalance += amt;
-        else if (d.type === "expense") prevBalance -= amt;
-      });
-
-      todaySnap.forEach(doc => {
-        const d = doc.data();
-        if (isTransfer(d)) return;
-        const amt = Number(d.amount) || 0;
-        if (d.type === "income") income += amt;
-        else if (d.type === "expense") expense += amt;
+        if (d.date === date) {
+          if (d.type === "income") income += amt;
+          else if (d.type === "expense") expense += amt;
+        } else {
+          if (d.type === "income") prevBalance += amt;
+          else if (d.type === "expense") prevBalance -= amt;
+        }
       });
 
       const daytotal = income - expense;
@@ -743,7 +787,7 @@ function transactionFilter() {
         </tbody>
       `;
       drawFilterSummaryChart(`${dateLabel} — আয় / ব্যয় / নিট`, income, expense);
-    }).catch(err => {
+    }, err => {
       console.error("calculateDailySummary error:", err);
       const summaryTable = document.getElementById("monthlySummary");
       if (summaryTable) {
@@ -751,12 +795,18 @@ function transactionFilter() {
         summaryTable.innerHTML = `<tr><td colspan="5" class="message">ডেটা লোডে সমস্যা: ${err.code || err.message}</td></tr>`;
       }
     });
+
+    _monthdayDailySummaryUnsubs.push(unsub);
   }
 
-  // ============== Monthly Summary ==============
+  // ============== Monthly Summary — Real-time ==============
   function calculateMonthlySummary(userId, month) {
     const [year, mon] = month.split("-").map(Number);
     if (!year || !mon) return;
+
+    // 🔧 পুরনো monthly summary listener বন্ধ
+    _monthdayMonthlySummaryUnsubs.forEach(fn => { try { fn(); } catch(e){} });
+    _monthdayMonthlySummaryUnsubs.length = 0;
 
     const monthPrefix = month;
     const nextMonth = (() => {
@@ -768,26 +818,21 @@ function transactionFilter() {
 
     const ref = db.collection("users").doc(userId).collection("transactions");
 
-    Promise.all([
-      ref.where("date", "<", monthPrefix + "-01").get(),
-      ref.where("date", ">=", monthPrefix + "-01").where("date", "<", nextMonth + "-01").get()
-    ]).then(([prevSnap, monthSnap]) => {
+    // ✅ একটি query: date < পরের মাসের ১ তারিখ (আগের সব + নির্বাচিত মাস)
+    const unsub = ref.where("date", "<", nextMonth + "-01").onSnapshot(snapshot => {
       let income = 0, expense = 0, prevBalance = 0;
 
-      prevSnap.forEach(doc => {
+      snapshot.forEach(doc => {
         const d = doc.data();
         if (isTransfer(d)) return;
         const amt = Number(d.amount) || 0;
-        if (d.type === "income") prevBalance += amt;
-        else if (d.type === "expense") prevBalance -= amt;
-      });
-
-      monthSnap.forEach(doc => {
-        const d = doc.data();
-        if (isTransfer(d)) return;
-        const amt = Number(d.amount) || 0;
-        if (d.type === "income") income += amt;
-        else if (d.type === "expense") expense += amt;
+        if (d.date >= monthPrefix + "-01") {
+          if (d.type === "income") income += amt;
+          else if (d.type === "expense") expense += amt;
+        } else {
+          if (d.type === "income") prevBalance += amt;
+          else if (d.type === "expense") prevBalance -= amt;
+        }
       });
 
       const monthtotal = income - expense;
@@ -848,7 +893,7 @@ function transactionFilter() {
         </tbody>
       `;
       drawFilterSummaryChart(`${monthLabel} — আয় / ব্যয় / নিট`, income, expense);
-    }).catch(err => {
+    }, err => {
       console.error("calculateMonthlySummary error:", err);
       const summaryTable = document.getElementById("monthlySummary");
       if (summaryTable) {
@@ -856,6 +901,8 @@ function transactionFilter() {
         summaryTable.innerHTML = `<tr><td colspan="5" class="message">ডেটা লোডে সমস্যা: ${err.code || err.message}</td></tr>`;
       }
     });
+
+    _monthdayMonthlySummaryUnsubs.push(unsub);
   }
 
   function drawFilterSummaryChart(title, income, expense) {
