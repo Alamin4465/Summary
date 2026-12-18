@@ -1,10 +1,14 @@
 // ============================================
 // dashboard.js — সম্পূর্ণ
-// ✅ 3-Layer concentric chart (সঠিক)
+// ✅ 3-Layer concentric chart
 // ✅ Loan colors: সবুজ-কমলা (গ্রহণ), লাল-কমলা (পরিশোধ)
-// ✅ Center text — innerRadius ব্যবহার (সঠিক কেন্দ্রে)
-// ✅ Cutout 0.30 — মোটা রিং
+// ✅ Center text — innerRadius ব্যবহার
+// ✅ Cutout 0.50 — মোটা রিং
+// ✅ Line chart → আয়/ব্যয় রেখা + মাঝে নীল ভরাট (অবশিষ্ট)
+// ✅ ৭ / ১৫ / ৩০ দিন টগল বাটন
+// ✅ Legend-এ ক্লিক করে যেকোনো সিরিজ অন/অফ
 // ============================================
+
 
 // ============================================
 // 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
@@ -32,8 +36,8 @@ const EXPENSE_SHADES = [
 
 // ✅ Loan colors — সবুজ-কমলা ও লাল-কমলা মিশ্র
 const SPECIAL_CATEGORY_COLORS = {
-  'লোন গ্রহণ':       'rgba(251, 191, 36, 0.9)',    // অ্যাম্বার (সবুজ-কমলা মিশ্র)
-  'লোন পরিশোধ':      'rgba(234, 88, 12, 0.9)',     // ডিপ অরেঞ্জ (লাল-কমলা মিশ্র)
+  'লোন গ্রহণ':       'rgba(251, 191, 36, 0.9)',    // অ্যাম্বার
+  'লোন পরিশোধ':      'rgba(234, 88, 12, 0.9)',     // ডিপ অরেঞ্জ
   'সঞ্চয় ট্রান্সফার': 'rgba(6, 182, 212, 0.85)',    // সায়ান
   'সঞ্চয়':           'rgba(14, 116, 144, 0.85)',   // গাঢ় সায়ান
 };
@@ -617,6 +621,7 @@ function cleanupDashboard() {
   window._summaryChartInstance = null;
   window._categoryChartInstance = null;
   lineChartInstance = null;
+  _lineChartDateData = null;  // ✅ নতুন — লাইন চার্ট ডেটা রিসেট
   savingTrendGaugeInstance = null;
 }
 
@@ -1260,8 +1265,10 @@ function drawSummaryChart(income, expense, balance) {
 // ============================================
 // 📌 সেকশন ১২: 3-Layer Concentric Doughnut Category Chart
 // -------------------------------------------
+// বাইরে: আয় | মাঝে: লোন | ভেতরে: ব্যয়
+// কেন্দ্রে: মোট ব্যালেন্স
 // ============================================
-const CATEGORY_CHART_CUTOUT = 0.50; // কেন্দ্রের ফাঁকা অংশ (আউটার ব্যাসার্ধের 50%)
+const CATEGORY_CHART_CUTOUT = 0.50;
 
 function drawCategoryChart(incomeData, expenseData) {
   const canvas = document.getElementById('categoryChart');
@@ -1291,11 +1298,11 @@ function drawCategoryChart(incomeData, expenseData) {
   const loanCols = [];
   if (loanTaken > 0) {
     loanCats.push('লোন গ্রহণ'); loanVals.push(loanTaken);
-    loanCols.push(SPECIAL_CATEGORY_COLORS['লোন গ্রহণ']);  // অ্যাম্বার
+    loanCols.push(SPECIAL_CATEGORY_COLORS['লোন গ্রহণ']);
   }
   if (loanRepaid > 0) {
     loanCats.push('লোন পরিশোধ'); loanVals.push(loanRepaid);
-    loanCols.push(SPECIAL_CATEGORY_COLORS['লোন পরিশোধ']);  // ডিপ অরেঞ্জ
+    loanCols.push(SPECIAL_CATEGORY_COLORS['লোন পরিশোধ']);
   }
 
   const rings = [
@@ -1354,8 +1361,6 @@ function drawCategoryChart(incomeData, expenseData) {
     window._categoryChartInstance = null;
   }
 
-  // ✅ Center text plugin — innerRadius ব্যবহার
-  // ---- কেন্দ্রের লেখা (নিট ব্যালেন্স) — চার্টের ভেতরেই আঁকা ----
   const centerTextPlugin = {
     id: 'centerText',
     afterDraw(chart) {
@@ -1373,7 +1378,6 @@ function drawCategoryChart(incomeData, expenseData) {
       const maxW = holeR * 1.7;
       const fontFamily = 'SolaimanLipi, sans-serif';
 
-      // মান ফাঁকা অংশে ধরানোর জন্য ফন্ট ছোট করি
       let valueSize = Math.min(24, holeR * 0.44);
       c.save();
       c.textAlign = 'center';
@@ -1569,49 +1573,249 @@ const infoBoxPlugin = {
 
 // ============================================
 // 📌 সেকশন ১৫: লাইন চার্ট
+// ✅ ৭ / ১৫ / ৩০ দিন টগল বাটন
+// ✅ Legend-এ ক্লিক করে আয়/ব্যয়/অবশিষ্ট যেকোনোটি অন/অফ
+// ✅ মাঝখানে নীল ভরাট (আয় − ব্যয়)
 // ============================================
 let lineChartInstance = null;
+let _lineChartDateData = null;
+let _lineChartDays = 15;   // ডিফল্ট ১৫ দিন
+
 function drawLineChart(dateData) {
+  _lineChartDateData = dateData || {};
+  _ensureDayButtons();
+  _updateDayButtonsActive();
+  _renderLineChart();
+}
+
+// ✅ ৭/১৫/৩০ দিনের বাটন তৈরি
+function _ensureDayButtons() {
+  if (document.getElementById('chartDayToggle')) return;
+  const card = document.querySelector('.line-chart-card');
+  if (!card) return;
+
+  const bar = document.createElement('div');
+  bar.id = 'chartDayToggle';
+  bar.style.cssText = 'display:flex; justify-content:center; gap:8px; padding:6px 0 10px; flex-shrink:0;';
+  bar.innerHTML = `
+    <button class="day-toggle-btn" data-days="7">৭ দিন</button>
+    <button class="day-toggle-btn" data-days="15">১৫ দিন</button>
+    <button class="day-toggle-btn" data-days="30">৩০ দিন</button>
+  `;
+
+  if (!document.getElementById('day-toggle-style')) {
+    const s = document.createElement('style');
+    s.id = 'day-toggle-style';
+    s.textContent = `
+      .day-toggle-btn {
+        padding: 5px 14px; border-radius: 10px; cursor: pointer;
+        font-family: 'SolaimanLipi', Arial, sans-serif;
+        font-size: 12px; font-weight: 700;
+        border: 1.5px solid rgba(255,255,255,0.35);
+        background: rgba(255,255,255,0.10);
+        color: rgba(255,255,255,0.85);
+        transition: all 0.2s ease;
+      }
+      .day-toggle-btn:hover {
+        background: rgba(255,255,255,0.22);
+        color: #ffffff;
+        transform: translateY(-1px);
+      }
+      .day-toggle-btn.active {
+        background: rgba(59, 130, 246, 0.92);
+        border-color: rgba(59, 130, 246, 1);
+        color: #ffffff;
+        box-shadow: 0 3px 10px rgba(59, 130, 246, 0.5);
+      }
+    `;
+    document.head.appendChild(s);
+  }
+
+  card.insertBefore(bar, card.firstChild);
+
+  bar.querySelectorAll('.day-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      _lineChartDays = parseInt(btn.dataset.days, 10);
+      _updateDayButtonsActive();
+      _renderLineChart();
+    });
+  });
+}
+
+function _updateDayButtonsActive() {
+  document.querySelectorAll('.day-toggle-btn').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.days, 10) === _lineChartDays);
+  });
+}
+
+function _renderLineChart() {
   const canvas = document.getElementById('lineChart');
   if (!canvas) return;
-  canvas.removeAttribute('height'); canvas.removeAttribute('width');
+  canvas.removeAttribute('height');
+  canvas.removeAttribute('width');
   const ctx = canvas.getContext('2d');
-  const sortedDates = Object.keys(dateData || {}).sort((a, b) => parseDateSafe(a) - parseDateSafe(b));
-  const incomeData = sortedDates.map(date => (dateData[date] && dateData[date].income) || 0);
+
+  const dateData = _lineChartDateData || {};
+  const allDates = Object.keys(dateData).sort((a, b) => parseDateSafe(a) - parseDateSafe(b));
+  const sortedDates = allDates.slice(-_lineChartDays);
+
+  const incomeData  = sortedDates.map(date => (dateData[date] && dateData[date].income)  || 0);
   const expenseData = sortedDates.map(date => (dateData[date] && dateData[date].expense) || 0);
 
+  // ✅ Legend দিয়ে কোনো আইটেম অফ করা থাকলে সেটা মনে রাখি
+  let incomeHidden = false, expenseHidden = false, remainingHidden = false;
+  if (lineChartInstance && lineChartInstance.data && lineChartInstance.data.datasets) {
+    const m0 = lineChartInstance.getDatasetMeta(0);
+    const m1 = lineChartInstance.getDatasetMeta(1);
+    const m2 = lineChartInstance.getDatasetMeta(2);
+    if (m0) incomeHidden     = m0.hidden === true;
+    if (m1) expenseHidden    = m1.hidden === true;
+    if (m2) remainingHidden  = m2.hidden === true;
+  }
+
   if (lineChartInstance) { try { lineChartInstance.destroy(); } catch (e) {} lineChartInstance = null; }
+
+  if (sortedDates.length === 0) {
+    lineChartInstance = new Chart(ctx, {
+      type: 'line',
+      data: { labels: ['কোনো ডাটা নেই'], datasets: [] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          title: { display: true, text: 'কোনো ডাটা নেই', color: '#ffffff', font: { size: 14 } }
+        }
+      }
+    });
+    setupSlider(dateData, sortedDates);
+    return;
+  }
 
   lineChartInstance = new Chart(ctx, {
     type: 'line',
     data: {
       labels: sortedDates,
       datasets: [
-        { label: 'আয়', data: incomeData, borderColor: '#4caf50', backgroundColor: 'rgba(76, 175, 80, 0.30)', pointBackgroundColor: '#4caf50', pointBorderColor: '#fff', pointRadius: 3, pointHoverRadius: 5, tension: 0.4, fill: true, borderWidth: 2 },
-        { label: 'ব্যয়', data: expenseData, borderColor: '#f44336', backgroundColor: 'rgba(244, 67, 54, 0.30)', pointBackgroundColor: '#f44336', pointBorderColor: '#fff', pointRadius: 3, pointHoverRadius: 5, tension: 0.4, fill: true, borderWidth: 2 }
+        {
+          label: 'আয়',
+          data: incomeData,
+          borderColor: '#4caf50',
+          backgroundColor: 'transparent',
+          pointBackgroundColor: '#4caf50',
+          pointBorderColor: '#ffffff',
+          pointBorderWidth: 2,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          tension: 0.4,
+          fill: false,
+          borderWidth: 2.5,
+          hidden: incomeHidden,
+          order: 1
+        },
+        {
+          label: 'ব্যয়',
+          data: expenseData,
+          borderColor: '#f44336',
+          backgroundColor: 'transparent',
+          pointBackgroundColor: '#f44336',
+          pointBorderColor: '#ffffff',
+          pointBorderWidth: 2,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          tension: 0.4,
+          fill: false,
+          borderWidth: 2.5,
+          hidden: expenseHidden,
+          order: 2
+        },
+        {
+          // ✅ অবশিষ্ট — অদৃশ্য রেখা, শুধু নীল ভরাট (আয় থেকে ব্যয় পর্যন্ত)
+          label: 'অবশিষ্ট',
+          data: incomeData,
+          borderColor: 'transparent',
+          backgroundColor: 'rgba(59, 130, 246, 0.35)',
+          pointRadius: 0,
+          pointHoverRadius: 0,
+          tension: 0.4,
+          fill: { target: 1 },
+          borderWidth: 0,
+          hidden: remainingHidden,
+          order: 0
+        }
       ]
     },
     options: {
-      responsive: true, maintainAspectRatio: false,
+      responsive: true,
+      maintainAspectRatio: false,
       layout: { padding: { top: 4, right: 6, bottom: 0, left: 0 } },
-      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      interaction: { mode: 'index', axis: 'x', intersect: false },
       plugins: {
-        tooltip: { mode: 'index', intersect: false, bodyFont: { size: 13 }, titleFont: { size: 14 }, padding: 10 },
+        tooltip: {
+          mode: 'index',
+          intersect: false,
+          backgroundColor: 'rgba(15, 23, 42, 0.92)',
+          titleColor: '#ffffff',
+          bodyColor: '#e5e7eb',
+          borderColor: 'rgba(255,255,255,0.2)',
+          borderWidth: 1,
+          bodyFont: { size: 13 },
+          titleFont: { size: 14, weight: 'bold' },
+          padding: 12,
+          filter: (item) => item.dataset.label !== 'অবশিষ্ট',
+          callbacks: {
+            title: (items) => items.length
+              ? `তারিখ: ${convertToBanglaNumber(items[0].label)}`
+              : '',
+            label: (c) => {
+              const val = Number(c.parsed.y) || 0;
+              return ` ${c.dataset.label}: ৳${toBanglaNumber(val)}`;
+            },
+            footer: (items) => {
+              if (items.length < 2) return '';
+              const inc = items.find(it => it.dataset.label === 'আয়')?.parsed?.y;
+              const exp = items.find(it => it.dataset.label === 'ব্যয়')?.parsed?.y;
+              if (inc === undefined || exp === undefined) return '';
+              const net = inc - exp;
+              const sign = net < 0 ? '−' : '';
+              return `অবশিষ্ট: ${sign}৳${toBanglaNumber(Math.abs(net))}`;
+            }
+          }
+        },
         legend: {
           position: 'top',
-          labels: { font: { family: 'SolaimanLipi, Arial', size: 12, weight: 'bold' }, color: '#ffffff', padding: 6, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle' }
+          labels: {
+            font: { family: 'SolaimanLipi, Arial', size: 12, weight: 'bold' },
+            color: '#ffffff',
+            padding: 10,
+            boxWidth: 12,
+            boxHeight: 12,
+            usePointStyle: true,
+            pointStyle: 'circle'
+          }
         }
       },
       scales: {
-        x: { grid: { display: false }, ticks: { color: '#ffffff', font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } },
-        y: {
-          beginAtZero: true, min: 0,
+        x: {
+          grid: { display: false },
           ticks: {
-            maxTicksLimit: 5, color: '#ffffff', font: { size: 10 }, padding: 4,
+            color: '#ffffff',
+            font: { size: 10 },
+            maxRotation: 0,
+            autoSkip: true,
+            maxTicksLimit: 8
+          }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: {
+            maxTicksLimit: 5,
+            color: '#ffffff',
+            font: { size: 10 },
+            padding: 4,
             callback: function (value) {
               const num = Number(value) || 0;
-              if (num >= 1000) return '৳' + (num / 1000).toFixed(1) + 'k';
-              return '৳' + num;
+              if (Math.abs(num) >= 1000) return '৳' + (Math.abs(num) / 1000).toFixed(1) + 'k';
+              return '৳' + Math.abs(num);
             }
           },
           grid: { color: 'rgba(255, 255, 255, 0.20)' }
@@ -1620,6 +1824,7 @@ function drawLineChart(dateData) {
     },
     plugins: [infoBoxPlugin]
   });
+
   setupSlider(dateData, sortedDates);
 }
 
