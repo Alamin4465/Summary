@@ -7,6 +7,33 @@
 // ✅ Line chart → আয়/ব্যয় রেখা + মাঝে নীল ভরাট (অবশিষ্ট)
 // ✅ ৭ / ১৫ / ৩০ দিন টগল বাটন
 // ✅ Legend-এ ক্লিক করে যেকোনো সিরিজ অন/অফ
+// ✅ লোন % ফিক্সড — লোন কার্ড ও ডোনাট চার্টের লোন রিং এখন একই হিসাব (_loanPercent)
+//    ডোনাটের লোন রিং = পরিশোধিত বনাম বাকি (লোন গ্রহণের তুলনায় %)
+// ✅ লাইন চার্টে legend দিয়ে অফ করা সিরিজ ঠিকমতো মনে রাখে (isDatasetVisible)
+// ============================================
+//
+// সূচিপত্র:
+//  ০১. গ্লোবাল ভ্যারিয়েবল
+//  ০২. ক্যাটেগরি-ভিত্তিক কালার প্যালেট
+//  ০২.৫ ওয়ালেট ব্র্যান্ড কালার
+//  ০৩. ওয়ালেট স্লাইডার CSS
+//  ০৩.৫ 2-Card Summary CSS
+//  ০৩.৭ Chart Backgrounds CSS
+//  ০৪. ড্যাশবোর্ড ক্লিনআপ
+//  ০৫. লোন কার্ড CSS
+//  ০৫.৫ Line Chart Card CSS
+//  ০৬. MAIN DASHBOARD
+//  ০৭. ওয়ালেট স্লাইডার লজিক
+//  ০৮. ট্রেন্ড/পার্সেন্টেজ UI
+//  ০৯. রেট → কালার
+//  ১০. সেভিংস গেজ
+//  ১১. সামারি বার চার্ট
+//  ১২. 3-Layer Doughnut Category Chart (+ লোন % হেল্পার)
+//  ১৩. লোন সারসংক্ষেপ কার্ড
+//  ১৪. infoBox Plugin
+//  ১৫. লাইন চার্ট
+//  ১৬. স্লাইডার সেটআপ
+//  ১৭. নাম্বার ফরম্যাটিং
 // ============================================
 
 
@@ -621,7 +648,7 @@ function cleanupDashboard() {
   window._summaryChartInstance = null;
   window._categoryChartInstance = null;
   lineChartInstance = null;
-  _lineChartDateData = null;  // ✅ নতুন — লাইন চার্ট ডেটা রিসেট
+  _lineChartDateData = null;  // লাইন চার্ট ডেটা রিসেট
   savingTrendGaugeInstance = null;
 }
 
@@ -1267,8 +1294,27 @@ function drawSummaryChart(income, expense, balance) {
 // -------------------------------------------
 // বাইরে: আয় | মাঝে: লোন | ভেতরে: ব্যয়
 // কেন্দ্রে: মোট ব্যালেন্স
+//
+// ✅ লোন % ফিক্স:
+//   আগে লোন রিংয়ে "লোন গ্রহণ" ও "লোন পরিশোধ" দুটোর যোগফলের ভাগ দেখাত
+//   (যেমন ৭১% / ২৯%), অথচ লোন কার্ডে পরিশোধ % ছিল ৪০% — দুটো মিলত না।
+//   এখন লোন রিং = "পরিশোধিত" বনাম "বাকি লোন", শতাংশ সবসময় লোন গ্রহণের
+//   তুলনায় — লোন কার্ডের সাথে হুবহু এক (_loanPercent দুই জায়গায় একই)।
 // ============================================
 const CATEGORY_CHART_CUTOUT = 0.50;
+
+// ✅ লোন % — লোন কার্ড ও ডোনাট চার্ট দুই জায়গায় একই হিসাব
+//   • ১০০% শুধু পুরো লোন শোধ হলে (৯৯.৬% কে ১০০% দেখাবে না)
+//   • ০% শুধু কিছুই না দিলে (সামান্য পরিশোধেও কমপক্ষে ১%)
+function _loanPercent(taken, repaid) {
+  taken = Number(taken) || 0;
+  repaid = Number(repaid) || 0;
+  if (taken <= 0) return 0;
+  if (repaid <= 0) return 0;
+  if (repaid >= taken - 0.004) return 100;
+  const raw = (repaid / taken) * 100;
+  return Math.min(99, Math.max(1, Math.floor(raw)));
+}
 
 function drawCategoryChart(incomeData, expenseData) {
   const canvas = document.getElementById('categoryChart');
@@ -1293,24 +1339,44 @@ function drawCategoryChart(incomeData, expenseData) {
   const incomeColorMap = buildCategoryColorMap(pureIncomeCats, INCOME_SHADES);
   const expenseColorMap = buildCategoryColorMap(pureExpenseCats, EXPENSE_SHADES);
 
+  // ---- লোন রিং: পরিশোধিত বনাম বাকি (লোন গ্রহণের তুলনায়) ----
+  let repaidPart = 0;
+  let remainingPart = 0;
+  if (loanTaken > 0) {
+    repaidPart = Math.min(loanRepaid, loanTaken);
+    remainingPart = Math.max(loanTaken - loanRepaid, 0);
+    if (remainingPart < 0.005) remainingPart = 0;
+  } else {
+    repaidPart = loanRepaid; // লোন গ্রহণ নেই কিন্তু পরিশোধ আছে — শুধু পরিশোধিত স্লাইস
+  }
+
   const loanCats = [];
   const loanVals = [];
   const loanCols = [];
-  if (loanTaken > 0) {
-    loanCats.push('লোন গ্রহণ'); loanVals.push(loanTaken);
+  if (repaidPart > 0) {
+    loanCats.push('পরিশোধিত'); loanVals.push(repaidPart);
+    loanCols.push(SPECIAL_CATEGORY_COLORS['লোন পরিশোধ']);
+  }
+  if (remainingPart > 0) {
+    loanCats.push('বাকি লোন'); loanVals.push(remainingPart);
     loanCols.push(SPECIAL_CATEGORY_COLORS['লোন গ্রহণ']);
   }
-  if (loanRepaid > 0) {
-    loanCats.push('লোন পরিশোধ'); loanVals.push(loanRepaid);
-    loanCols.push(SPECIAL_CATEGORY_COLORS['লোন পরিশোধ']);
+
+  // শতাংশ: পরিশোধিত = লোন কার্ডের মতোই, বাকি = ১০০ − পরিশোধিত
+  const loanPcts = [];
+  if (loanCats.length === 2) {
+    const p = _loanPercent(loanTaken, loanRepaid);
+    loanPcts.push(p, 100 - p);
+  } else if (loanCats.length === 1) {
+    loanPcts.push(100);
   }
 
   const rings = [
-    { name: 'আয়',  pos: 'বাইরে', legendColor: '#4caf50',
+    { name: 'আয়',  pos: 'বাইরে', legendColor: '#4caf50', minPct: 15,
       cats: pureIncomeCats,  values: pureIncomeValues,  colors: pureIncomeCats.map(c => incomeColorMap[c]) },
-    { name: 'লোন', pos: 'মাঝে',  legendColor: SPECIAL_CATEGORY_COLORS['লোন গ্রহণ'],
-      cats: loanCats,        values: loanVals,           colors: loanCols },
-    { name: 'ব্যয়', pos: 'ভেতরে', legendColor: '#f44336',
+    { name: 'লোন', pos: 'মাঝে',  legendColor: SPECIAL_CATEGORY_COLORS['লোন গ্রহণ'], minPct: 5,
+      cats: loanCats,        values: loanVals,           colors: loanCols, pcts: loanPcts },
+    { name: 'ব্যয়', pos: 'ভেতরে', legendColor: '#f44336', minPct: 15,
       cats: pureExpenseCats, values: pureExpenseValues,  colors: pureExpenseCats.map(c => expenseColorMap[c]) }
   ];
 
@@ -1325,6 +1391,7 @@ function drawCategoryChart(incomeData, expenseData) {
       r.cats = [PLACEHOLDER_LABEL];
       r.values = [1];
       r.colors = [PLACEHOLDER_COLOR];
+      r.pcts = null;
     }
     r.start = labels.length;
     r.cats.forEach((c, i) => {
@@ -1355,6 +1422,18 @@ function drawCategoryChart(incomeData, expenseData) {
   });
 
   const ringTotals = datasets.map(ds => ds.data.reduce((s, v) => s + (Number(v) || 0), 0));
+
+  // কোন স্লাইসের শতাংশ কত — লোন রিংয়ে লোন কার্ডের হিসাব, বাকি রিংয়ে রিংয়ের ভাগ
+  const slicePct = (dsIndex, dataIndex) => {
+    const r = rings[dsIndex];
+    if (r.pcts && r.pcts.length) {
+      const k = dataIndex - r.start;
+      if (k >= 0 && k < r.pcts.length) return r.pcts[k];
+    }
+    const total = ringTotals[dsIndex] || 0;
+    const v = Number(datasets[dsIndex].data[dataIndex]) || 0;
+    return total > 0 ? (v / total) * 100 : 0;
+  };
 
   if (window._categoryChartInstance) {
     try { window._categoryChartInstance.destroy(); } catch (e) {}
@@ -1456,9 +1535,14 @@ function drawCategoryChart(incomeData, expenseData) {
             title: (items) => items.length ? rings[items[0].datasetIndex].name : '',
             label: (item) => {
               const v = Number(item.raw) || 0;
-              const total = ringTotals[item.datasetIndex] || 0;
-              const pct = total > 0 ? (v / total) * 100 : 0;
-              return `${item.label}: ৳${toBanglaNumber(v)} (${toBanglaNumber(pct.toFixed(1))}%)`;
+              const pct = slicePct(item.datasetIndex, item.dataIndex);
+              const isLoanRing = !!(rings[item.datasetIndex].pcts && rings[item.datasetIndex].pcts.length);
+              const pctText = isLoanRing ? toBanglaNumber(Math.round(pct)) : toBanglaNumber(pct.toFixed(1));
+              return `${item.label}: ৳${toBanglaNumber(v)} (${pctText}%)`;
+            },
+            afterLabel: (item) => {
+              const isLoanRing = !!(rings[item.datasetIndex].pcts && rings[item.datasetIndex].pcts.length);
+              return (isLoanRing && loanTaken > 0) ? `মোট লোন গ্রহণ: ৳${toBanglaNumber(loanTaken)}` : '';
             }
           }
         },
@@ -1466,18 +1550,14 @@ function drawCategoryChart(incomeData, expenseData) {
           display: (c) => {
             if (placeholderIdx.has(c.dataIndex)) return false;
             const val = Number(c.dataset.data[c.dataIndex]) || 0;
-            const total = ringTotals[c.datasetIndex] || 0;
-            return total > 0 && val > 0 && (val / total) >= 0.15;
+            if (val <= 0) return false;
+            return slicePct(c.datasetIndex, c.dataIndex) >= rings[c.datasetIndex].minPct;
           },
           color: '#ffffff',
           textStrokeColor: 'rgba(0,0,0,0.7)',
           textStrokeWidth: 2,
           font: { weight: 'bold', size: 10 },
-          formatter: (value, c) => {
-            const total = ringTotals[c.datasetIndex] || 0;
-            if (!total) return '';
-            return `${toBanglaNumber(((value / total) * 100).toFixed(0))}%`;
-          }
+          formatter: (value, c) => `${toBanglaNumber(Math.round(slicePct(c.datasetIndex, c.dataIndex)))}%`
         }
       }
     },
@@ -1488,6 +1568,7 @@ function drawCategoryChart(incomeData, expenseData) {
 
 // ============================================
 // 📌 সেকশন ১৩: লোন সারসংক্ষেপ কার্ড
+// ✅ % এখন _loanPercent দিয়ে — ডোনাট চার্টের লোন রিংয়ের সাথে একই
 // ============================================
 function renderLoanCard(totalTaken, totalRepaid) {
   const container = document.getElementById('loanCardContainer');
@@ -1496,7 +1577,7 @@ function renderLoanCard(totalTaken, totalRepaid) {
   const taken = Number(totalTaken) || 0;
   const repaid = Number(totalRepaid) || 0;
   const remaining = Math.max(taken - repaid, 0);
-  const percent = taken > 0 ? Math.min(Math.round((repaid / taken) * 100), 100) : 0;
+  const percent = _loanPercent(taken, repaid);
 
   const color = taken > 0 ? getColor(percent) : 'rgba(255,255,255,0.6)';
   const trackColor = taken > 0 ? getColor(0) : 'rgba(255,255,255,0.15)';
@@ -1505,7 +1586,7 @@ function renderLoanCard(totalTaken, totalRepaid) {
   if (taken === 0 && repaid === 0) {
     headline = 'কোনো লোন নেই';
     subline = 'লোন ফর্ম থেকে এন্ট্রি দিলে এখানে দেখাবে';
-  } else if (remaining === 0) {
+  } else if (remaining <= 0.004) {
     headline = '✅ সব লোন পরিশোধ';
     subline = 'কোনো বাকি নেই';
   } else {
@@ -1576,6 +1657,7 @@ const infoBoxPlugin = {
 // ✅ ৭ / ১৫ / ৩০ দিন টগল বাটন
 // ✅ Legend-এ ক্লিক করে আয়/ব্যয়/অবশিষ্ট যেকোনোটি অন/অফ
 // ✅ মাঝখানে নীল ভরাট (আয় − ব্যয়)
+// ✅ অফ করা সিরিজ আবার আঁকার সময়ও মনে রাখে (isDatasetVisible)
 // ============================================
 let lineChartInstance = null;
 let _lineChartDateData = null;
@@ -1588,7 +1670,7 @@ function drawLineChart(dateData) {
   _renderLineChart();
 }
 
-// ✅ ৭/১৫/৩০ দিনের বাটন তৈরি
+// ৭/১৫/৩০ দিনের বাটন তৈরি
 function _ensureDayButtons() {
   if (document.getElementById('chartDayToggle')) return;
   const card = document.querySelector('.line-chart-card');
@@ -1662,15 +1744,14 @@ function _renderLineChart() {
   const incomeData  = sortedDates.map(date => (dateData[date] && dateData[date].income)  || 0);
   const expenseData = sortedDates.map(date => (dateData[date] && dateData[date].expense) || 0);
 
-  // ✅ Legend দিয়ে কোনো আইটেম অফ করা থাকলে সেটা মনে রাখি
+  // Legend দিয়ে কোনো আইটেম অফ করা থাকলে সেটা মনে রাখি
+  // (isDatasetVisible — dataset-এর hidden অপশন ও legend ক্লিক দুটোই ধরে)
   let incomeHidden = false, expenseHidden = false, remainingHidden = false;
-  if (lineChartInstance && lineChartInstance.data && lineChartInstance.data.datasets) {
-    const m0 = lineChartInstance.getDatasetMeta(0);
-    const m1 = lineChartInstance.getDatasetMeta(1);
-    const m2 = lineChartInstance.getDatasetMeta(2);
-    if (m0) incomeHidden     = m0.hidden === true;
-    if (m1) expenseHidden    = m1.hidden === true;
-    if (m2) remainingHidden  = m2.hidden === true;
+  if (lineChartInstance && lineChartInstance.data && lineChartInstance.data.datasets &&
+      lineChartInstance.data.datasets.length >= 3) {
+    incomeHidden    = !lineChartInstance.isDatasetVisible(0);
+    expenseHidden   = !lineChartInstance.isDatasetVisible(1);
+    remainingHidden = !lineChartInstance.isDatasetVisible(2);
   }
 
   if (lineChartInstance) { try { lineChartInstance.destroy(); } catch (e) {} lineChartInstance = null; }
@@ -1729,7 +1810,7 @@ function _renderLineChart() {
           order: 2
         },
         {
-          // ✅ অবশিষ্ট — অদৃশ্য রেখা, শুধু নীল ভরাট (আয় থেকে ব্যয় পর্যন্ত)
+          // অবশিষ্ট — অদৃশ্য রেখা, শুধু নীল ভরাট (আয় থেকে ব্যয় পর্যন্ত)
           label: 'অবশিষ্ট',
           data: incomeData,
           borderColor: 'transparent',
