@@ -1,17 +1,4 @@
-// ============================================
-// dashboard.js — সম্পূর্ণ
-// ✅ 3-Layer concentric chart
-// ✅ Loan colors: সবুজ-কমলা (গ্রহণ), লাল-কমলা (পরিশোধ)
-// ✅ Center text — innerRadius ব্যবহার
-// ✅ Cutout 0.50 — মোটা রিং
-// ✅ Line chart → আয়/ব্যয় রেখা + মাঝে নীল ভরাট (অবশিষ্ট)
-// ✅ ৭ / ১৫ / ৩০ দিন টগল বাটন
-// ✅ Legend-এ ক্লিক করে যেকোনো সিরিজ অন/অফ
-// ✅ লোন % ফিক্সড — লোন কার্ড ও ডোনাট চার্টের লোন রিং এখন একই হিসাব (_loanPercent)
-//    ডোনাটের লোন রিং = পরিশোধিত বনাম বাকি (লোন গ্রহণের তুলনায় %)
-// ✅ লাইন চার্টে legend দিয়ে অফ করা সিরিজ ঠিকমতো মনে রাখে (isDatasetVisible)
-// ============================================
-//
+
 // সূচিপত্র:
 //  ০১. গ্লোবাল ভ্যারিয়েবল
 //  ০২. ক্যাটেগরি-ভিত্তিক কালার প্যালেট
@@ -671,9 +658,23 @@ function isDashboardVisible() {
       color: #fff;
       display: flex; flex-direction: column; justify-content: center;
     }
-    .loan-dash-head { padding: 10px; border-bottom: 2px solid rgba(255,255,255,0.4); }
+    .loan-dash-head { 
+    padding: 10px; 
+    border-bottom: 2px solid rgba(255,255,255,0.15);
+    text-align:center;
+   
+    }
     .loan-dash-head i { font-size: 20px; }
-    .loan-dash-main { margin: 18px 0 16px; }
+    .loan-dash-main { 
+    margin: 18px 0 16px;
+    text-align:center;
+    padding: 12px 14px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+    
+    }
     .loan-dash-amount { font-size: 34px; font-weight: 800; line-height: 1.2; }
     .loan-dash-sub { font-size: 14px; opacity: 0.8; margin-top: 2px; }
     .loan-dash-bar { height: 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
@@ -1291,21 +1292,9 @@ function drawSummaryChart(income, expense, balance) {
 
 // ============================================
 // 📌 সেকশন ১২: 3-Layer Concentric Doughnut Category Chart
-// -------------------------------------------
-// বাইরে: আয় | মাঝে: লোন | ভেতরে: ব্যয়
-// কেন্দ্রে: মোট ব্যালেন্স
-//
-// ✅ লোন % ফিক্স:
-//   আগে লোন রিংয়ে "লোন গ্রহণ" ও "লোন পরিশোধ" দুটোর যোগফলের ভাগ দেখাত
-//   (যেমন ৭১% / ২৯%), অথচ লোন কার্ডে পরিশোধ % ছিল ৪০% — দুটো মিলত না।
-//   এখন লোন রিং = "পরিশোধিত" বনাম "বাকি লোন", শতাংশ সবসময় লোন গ্রহণের
-//   তুলনায় — লোন কার্ডের সাথে হুবহু এক (_loanPercent দুই জায়গায় একই)।
+// ------------------------------------------।
 // ============================================
 const CATEGORY_CHART_CUTOUT = 0.50;
-
-// ✅ লোন % — লোন কার্ড ও ডোনাট চার্ট দুই জায়গায় একই হিসাব
-//   • ১০০% শুধু পুরো লোন শোধ হলে (৯৯.৬% কে ১০০% দেখাবে না)
-//   • ০% শুধু কিছুই না দিলে (সামান্য পরিশোধেও কমপক্ষে ১%)
 function _loanPercent(taken, repaid) {
   taken = Number(taken) || 0;
   repaid = Number(repaid) || 0;
