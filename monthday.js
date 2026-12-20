@@ -1,18 +1,8 @@
-// ============================================
-// monthday.js — সম্পূর্ণ (Real-time onSnapshot + rowspan fix
-//               + মাস ফিল্টারে তারিখ → ক্যাটাগরি গ্রুপড ভিউ
-//               + ডেট/মান্থ ফিল্টারে 3-layer concentric doughnut
-//               + টাইপ/ক্যাটাগরি ফিল্টারে তারিখ → ক্যাটাগরি গ্রুপড + single-layer doughnut
-//               + দিন মোট সারিতে "মোট"
-//               + মাস ফিল্টার → টাইপ/ক্যাটাগরি ফিল্টারেও প্রযোজ্য (ক্লায়েন্ট-সাইড ফিল্টার — no composite index!)
-//               + failed-precondition এরর হ্যান্ডলিং)
-// ============================================
 
-// 🔧 global chart instances (leak প্রতিরোধ)
+
 let _monthdayFilterChart = null;
 let _monthdayTypeChart = null;
 
-// 🔧 listener unsubscribe handles (leak প্রতিরোধ)
 let _monthdayCategoryUnsub = null;
 let _monthdayTypeUnsub = null;
 let _monthdayDateUnsubs = [];
@@ -20,10 +10,8 @@ let _monthdayMonthUnsubs = [];
 let _monthdayDailySummaryUnsubs = [];
 let _monthdayMonthlySummaryUnsubs = [];
 
-// ✅ মাস ফিল্টার — টাইপ/ক্যাটাগরি ফিল্টারেও প্রযোজ্য (রিসেট পর্যন্ত)
 let _monthdayActiveMonthFilter = null;
 
-// 🔧 ক্যাটাগরি কালার প্যালেট
 const _MONTHDAY_INCOME_SHADES = [
   '#4caf50', '#66bb6a', '#43a047', '#81c784',
   '#2e7d32', '#388e3c', '#a5d6a7', '#8bc34a',
@@ -38,6 +26,17 @@ const _MONTHDAY_SPECIAL_COLORS = {
   'সঞ্চয় ট্রান্সফার': 'rgba(6, 182, 212, 0.85)',
   'সঞ্চয়':           'rgba(14, 116, 144, 0.85)',
 };
+
+const _MONTHDAY_INCOME_EXTENDED = [
+  '#4caf50', '#66bb6a', '#43a047', '#81c784', '#2e7d32', '#388e3c',
+  '#a5d6a7', '#8bc34a', '#00bcd4', '#009688', '#26a69a', '#80cbc4',
+  '#7cb342', '#cddc39', '#aed581', '#dce775',
+];
+const _MONTHDAY_EXPENSE_EXTENDED = [
+  '#f44336', '#e53935', '#ef5350', '#e57373', '#d32f2f', '#ff7043',
+  '#b71c1c', '#ff8a80', '#ff5722', '#ff9800', '#ffab91', '#e64a19',
+  '#d84315', '#bf360c', '#f4511e', '#ffcc80',
+];
 
 function _monthdayBuildCategoryColorMap(categories, familyShades) {
   const map = {};
@@ -63,7 +62,6 @@ function _monthdayLoanPercent(taken, repaid) {
   return Math.min(99, Math.max(1, Math.floor(raw)));
 }
 
-// ✅ মাস → next month string helper
 function _monthdayNextMonthStr(month) {
   const [y, m] = String(month || '').split("-").map(Number);
   if (!y || !m) return null;
@@ -99,7 +97,6 @@ function transactionFilter() {
   if (_monthdayTypeChart)   { try { _monthdayTypeChart.destroy(); }   catch(e){} _monthdayTypeChart = null; }
 
   _cleanupAllMonthdayListeners();
-  // ✅ পেজ লোডে মাস-ফিল্টার স্টেট রিসেট
   _monthdayActiveMonthFilter = null;
 
   content.innerHTML = `
@@ -127,6 +124,36 @@ function transactionFilter() {
        line-height: 1.4;
        word-break: break-word;
      }
+
+     #filteredTable tr.date-spacer td {
+       height: 18px;
+       padding: 0 !important;
+       border: none !important;
+       background: transparent !important;
+     }
+
+     #typeFilteredTable {
+       width: 100%;
+       border-collapse: collapse;
+     }
+     #typeFilteredTable thead th {
+       text-align: left;
+       padding: 8px 10px;
+     }
+     #typeFilteredTable tbody td {
+       padding: 8px 10px;
+       vertical-align: middle;
+     }
+     #typeFilteredTable .amount-cell {
+       font-weight: bold;
+       text-align: right;
+       white-space: nowrap;
+     }
+
+     #typeCategoryLegend::-webkit-scrollbar { width: 6px; }
+     #typeCategoryLegend::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 3px; }
+     #typeCategoryLegend::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.25); border-radius: 3px; }
+     #typeCategoryLegend::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.4); }
    </style>
 
    <h2 class="titel">লেনদেন ফিল্টার</h2>
@@ -209,8 +236,11 @@ function transactionFilter() {
       </table>
     </div>
 
-    <div class="chart-container" style="height: 420px; margin-top: 20px; background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px;">
-      <canvas id="typeCategoryChart"></canvas>
+    <div class="chart-container" style="height: auto; min-height: 520px; margin-top: 20px; background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 15px; display: flex; flex-direction: column;">
+      <div style="flex: 1; min-height: 280px; position: relative;">
+        <canvas id="typeCategoryChart"></canvas>
+      </div>
+      <div id="typeCategoryLegend" style="max-height: 220px; overflow-y: auto; margin-top: 12px; padding-right: 4px;"></div>
     </div>
   </div>
 </div>
@@ -247,6 +277,15 @@ function transactionFilter() {
     } catch (e) { return String(dateStr); }
   }
 
+  function formatShortDateBn(dateStr) {
+    if (!dateStr) return '';
+    try {
+      return new Date(dateStr).toLocaleDateString("bn-BD", {
+        month: "short", day: "numeric"
+      });
+    } catch (e) { return String(dateStr); }
+  }
+
   function isTransfer(data) {
     return data.type === "transfer" || data.category === "ওয়ালেট ট্রান্সফার";
   }
@@ -260,7 +299,6 @@ function transactionFilter() {
   resetBtn?.addEventListener("click", () => {
     if (dateFilter) dateFilter.value = "";
     if (monthFilter) monthFilter.value = "";
-    // ✅ মাস-ফিল্টার স্টেট রিসেট
     _monthdayActiveMonthFilter = null;
     _cleanupDateMonthListeners();
     if (filteredTable) filteredTable.innerHTML = "<tr><td colspan='4' class='message'>ফিল্টার প্রয়োগ করুন</td></tr>";
@@ -269,14 +307,12 @@ function transactionFilter() {
       summaryEl.style.display = "none";
     }
     if (_monthdayFilterChart) { try { _monthdayFilterChart.destroy(); } catch (e) {} _monthdayFilterChart = null; }
-    // ✅ type/category filter-ও রিফ্রেশ
     loadFilteredTransactionsAndDrawChart();
   });
 
   dateFilter?.addEventListener("change", () => {
     if (monthFilter) monthFilter.value = "";
     _cleanupDateMonthListeners();
-    // ✅ তারিখ ফিল্টার → মাস-ফিল্টার স্টেট অফ
     _monthdayActiveMonthFilter = null;
 
     const date = dateFilter.value;
@@ -295,7 +331,6 @@ function transactionFilter() {
     const month = monthFilter.value;
     const user = firebase.auth().currentUser;
     if (user && month) {
-      // ✅ মাস-ফিল্টার স্টেট সেট — রিসেট পর্যন্ত টাইপ/ক্যাটাগরি ফিল্টারেও প্রযোজ্য
       _monthdayActiveMonthFilter = month;
       filterByMonth(user.uid, month);
       calculateMonthlySummary(user.uid, month);
@@ -344,12 +379,15 @@ function transactionFilter() {
               if (doc.data().name === prevSelected) opt.selected = true;
               categorySelector.appendChild(opt);
             });
+
+          loadFilteredTransactionsAndDrawChart();
         }, err => console.error("ক্যাটাগরি লোডে সমস্যা:", err.message));
     }
 
     typeSelector.addEventListener("change", () => {
       const selectedType = typeSelector.value;
       if (selectedType) {
+        categorySelector.value = "";
         loadCategories(selectedType);
       } else {
         categorySelector.innerHTML = '<option value="">প্রথমে টাইপ নির্বাচন করুন</option>';
@@ -365,11 +403,6 @@ function transactionFilter() {
     loadFilteredTransactionsAndDrawChart();
   }
 
-  // ============== Type/Category Filter — Real-time
-  // ✅ মাস-ফিল্টার ক্লায়েন্ট-সাইডে প্রয়োগ (কোনো extra composite index লাগে না)
-  // ✅ Query: শুধু type (ও ঐচ্ছিকভাবে category) — Firestore equality only
-  // ✅ Date-range filtering হয় JS-এ (snapshot-এর পরে)
-  // ==============
   function loadFilteredTransactionsAndDrawChart() {
     const typeSelector = document.getElementById("typeSelector");
     const categorySelector = document.getElementById("categorySelector");
@@ -398,7 +431,6 @@ function transactionFilter() {
       return;
     }
 
-    // ✅ শুধু equality filter — কোনো date range query নেই (composite index লাগবে না)
     let query = db.collection("users").doc(currentUser.uid)
       .collection("transactions")
       .where("type", "==", selectedType);
@@ -412,7 +444,6 @@ function transactionFilter() {
         .map(doc => ({ id: doc.id, ...doc.data() }))
         .filter(tx => !isTransfer(tx));
 
-      // ✅ মাস-ফিল্টার ক্লায়েন্ট-সাইডে (JS-এ) প্রয়োগ
       const activeMonth = _monthdayActiveMonthFilter;
       if (activeMonth) {
         const nextMonth = _monthdayNextMonthStr(activeMonth);
@@ -424,7 +455,6 @@ function transactionFilter() {
         }
       }
 
-      // ✅ Date → category grouping
       const dateMap = {};
       transactions.forEach(tx => {
         const date = tx.date || "অজানা";
@@ -453,10 +483,7 @@ function transactionFilter() {
         const cats = Object.entries(dateMap[date]).sort((a, b) => b[1] - a[1]);
         const dateLabel = formatDateBn(date);
 
-        let dayTotal = 0;
-
         cats.forEach(([cat, amt], idx) => {
-          dayTotal += amt;
           grandTotal += amt;
 
           const tr = document.createElement("tr");
@@ -465,47 +492,41 @@ function transactionFilter() {
           else if (cat === "লোন পরিশোধ") tr.classList.add("loan-repaid");
 
           const dateCell = idx === 0
-            ? `<td rowspan="${cats.length}" style="vertical-align:middle; text-align:center; font-weight:700;">${dateLabel}</td>`
+            ? `<td rowspan="${cats.length}" style="
+                 vertical-align: middle;
+                 text-align: center;
+                 font-weight: 700;
+                 padding: 10px 8px;
+                 line-height: 1.5;
+                 word-break: break-word;
+                 min-width: 110px;
+                 background-color: rgba(255, 255, 255, 0.06);
+                 border-right: 1px solid rgba(255, 255, 255, 0.15);
+               ">${dateLabel}</td>`
             : "";
 
           tr.innerHTML = `
             ${dateCell}
             <td>${cat}</td>
-            <td style="font-weight:bold;">${formatTaka(amt)}</td>
+            <td class="amount-cell">${formatTaka(amt)}</td>
           `;
           tbody.appendChild(tr);
         });
-
-        // ✅ দিন মোট → "মোট"
-        const dayTotalRow = document.createElement("tr");
-        dayTotalRow.classList.add("total-row");
-        dayTotalRow.style.background = "rgba(255,255,255,0.05)";
-        dayTotalRow.innerHTML = `
-          <td colspan="2" style="text-align:left; font-style:italic;">
-            <strong>মোট</strong>
-          </td>
-          <td><strong>${formatTaka(dayTotal)}</strong></td>
-        `;
-        tbody.appendChild(dayTotalRow);
       });
 
-      // Grand total
       const totalRow = document.createElement("tr");
       totalRow.classList.add("total-row");
       totalRow.style.background = "rgba(255,255,255,0.12)";
       totalRow.innerHTML = `
         <td colspan="2" style="text-align:left;"><strong>মোট টাকা</strong></td>
-        <td><strong>${formatTaka(grandTotal)}</strong></td>
+        <td class="amount-cell"><strong>${formatTaka(grandTotal)}</strong></td>
       `;
       tbody.appendChild(totalRow);
 
-      // ✅ Doughnut (now with date range in title)
-      drawTypeCategoryDoughnut(selectedType, transactions);
+      drawTypeCategoryChart(selectedType, transactions, selectedCategory);
 
     }, error => {
       console.error("Firestore Error:", error);
-
-      // ✅ failed-precondition এরর হ্যান্ডলিং
       if (error.code === 'failed-precondition') {
         tbody.innerHTML = `<tr><td colspan="3" class="error">
           এই ফিল্টারের জন্য Firestore composite index প্রয়োজন।<br>
@@ -518,7 +539,233 @@ function transactionFilter() {
     });
   }
 
-  // ============== Single-Layer Doughnut — Category Distribution ==============
+  function drawTypeCategoryChart(type, transactions, selectedCategory) {
+    if (selectedCategory) {
+      clearTypeLegend();
+      drawTypeCategoryLineChart(type, transactions, selectedCategory);
+    } else {
+      drawTypeCategoryDoughnut(type, transactions);
+    }
+  }
+
+  function clearTypeLegend() {
+    const legendEl = document.getElementById('typeCategoryLegend');
+    if (legendEl) legendEl.innerHTML = '';
+  }
+
+  // ============================================
+  // ✅ Custom HTML Legend — % + ৳ Taka
+  // ============================================
+  function renderCustomLegend(cats, values, colors, total) {
+    const legendEl = document.getElementById('typeCategoryLegend');
+    if (!legendEl) return;
+
+    if (!cats.length || total <= 0) {
+      legendEl.innerHTML = '';
+      return;
+    }
+
+    const banglaDigits = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+
+    let html = '';
+    cats.forEach((cat, i) => {
+      const val = values[i];
+      const pct = total > 0 ? (val / total) * 100 : 0;
+      const pctStr = pct.toFixed(1).replace(/\d/g, d => banglaDigits[d]);
+      const amtStr = formatTaka(val);
+
+      html += `
+        <div style="
+          display: flex; flex-direction: column; gap: 3px;
+          padding: 6px 8px;
+          background: rgba(255,255,255,0.06);
+          border-radius: 6px;
+          color: #ffffff;
+          min-width: 0;
+        " title="${cat} — ${amtStr} (${pctStr}%)">
+          <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+            <span style="
+              width: 10px; height: 10px; border-radius: 50%;
+              background: ${colors[i]};
+              flex-shrink: 0;
+              box-shadow: 0 0 0 1px rgba(255,255,255,0.4);
+            "></span>
+            <span style="
+              flex: 1;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              font-weight: 600;
+              font-size: 11px;
+            ">${cat}</span>
+          </div>
+          <div style="
+            display: flex; justify-content: space-between;
+            align-items: baseline; gap: 6px;
+            padding-left: 16px;
+          ">
+            <span style="
+              font-weight: 800; font-size: 11px;
+              color: #ffffff;
+              white-space: nowrap;
+            ">${pctStr}%</span>
+            <span style="
+              font-weight: 700; font-size: 10px;
+              color: #cbd5e1;
+              white-space: nowrap;
+            ">${amtStr}</span>
+          </div>
+        </div>
+      `;
+    });
+
+    legendEl.innerHTML = `
+      <div style="
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        gap: 6px;
+      ">
+        ${html}
+      </div>
+    `;
+  }
+
+  function drawTypeCategoryLineChart(type, transactions, selectedCategory) {
+    const canvas = document.getElementById("typeCategoryChart");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+
+    if (_monthdayTypeChart) {
+      try { _monthdayTypeChart.destroy(); } catch (e) {}
+      _monthdayTypeChart = null;
+    }
+
+    const dateMap = {};
+    (transactions || []).forEach(tx => {
+      const date = tx.date || 'অজানা';
+      dateMap[date] = (dateMap[date] || 0) + (Number(tx.amount) || 0);
+    });
+
+    const sortedDates = Object.keys(dateMap).sort((a, b) => parseDateSafe(a) - parseDateSafe(b));
+    const values = sortedDates.map(d => dateMap[d]);
+    const hasData = sortedDates.length > 0;
+
+    const color = type === 'income' ? '#4caf50' : '#f44336';
+    const bgColor = type === 'income' ? 'rgba(76, 175, 80, 0.18)' : 'rgba(244, 67, 54, 0.18)';
+    const dateLabels = sortedDates.map(d => formatShortDateBn(d));
+
+    let dateRange = '';
+    if (sortedDates.length === 1) {
+      dateRange = formatDateBn(sortedDates[0]);
+    } else if (sortedDates.length > 1) {
+      dateRange = `${formatDateBn(sortedDates[0])} — ${formatDateBn(sortedDates[sortedDates.length - 1])}`;
+    }
+    const title = `${selectedCategory} — ${dateRange}`;
+
+    const safeLabels = hasData ? dateLabels : ['কোনো ডাটা নেই'];
+    const safeValues = hasData ? values : [0];
+
+    _monthdayTypeChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: safeLabels,
+        datasets: [{
+          label: selectedCategory,
+          data: safeValues,
+          borderColor: color,
+          backgroundColor: bgColor,
+          fill: true,
+          tension: 0.35,
+          pointBackgroundColor: color,
+          pointBorderColor: '#ffffff',
+          pointBorderWidth: 2,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          borderWidth: 2.5,
+          hidden: !hasData
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: { padding: { top: 8, bottom: 6, left: 6, right: 6 } },
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          title: {
+            display: hasData,
+            text: title,
+            color: '#ffffff',
+            font: { size: 13, weight: 'bold', family: 'SolaimanLipi, sans-serif' },
+            padding: { bottom: 10, top: 2 }
+          },
+          legend: { display: false },
+          tooltip: {
+            enabled: hasData,
+            backgroundColor: 'rgba(0,0,0,0.85)',
+            titleColor: '#ffffff',
+            bodyColor: '#ffffff',
+            borderColor: 'rgba(255,255,255,0.2)',
+            borderWidth: 1,
+            padding: 10,
+            titleFont: { size: 12, weight: 'bold' },
+            bodyFont: { size: 12 },
+            callbacks: {
+              title: (items) => {
+                const idx = items[0]?.dataIndex;
+                if (idx === undefined) return '';
+                return formatDateBn(sortedDates[idx]);
+              },
+              label: (item) => {
+                const v = Number(item.raw) || 0;
+                return `${selectedCategory}: ${formatTaka(v)}`;
+              }
+            }
+          },
+          datalabels: {
+            display: (c) => hasData && safeValues.length <= 15,
+            color: '#ffffff',
+            textStrokeColor: 'rgba(0,0,0,0.7)',
+            textStrokeWidth: 2,
+            font: { weight: 'bold', size: 10 },
+            anchor: 'end',
+            align: 'top',
+            offset: 4,
+            formatter: (value) => {
+              const v = Number(value) || 0;
+              return '৳' + v.toLocaleString('bn-BD', { maximumFractionDigits: 0 });
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: 'rgba(255,255,255,0.08)' },
+            ticks: {
+              color: '#e5e7eb',
+              font: { size: 11 },
+              maxRotation: 45,
+              minRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: 10
+            }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: 'rgba(255,255,255,0.12)' },
+            ticks: {
+              color: '#e5e7eb',
+              font: { size: 11 },
+              callback: (v) => {
+                const n = Number(v) || 0;
+                return '৳' + Math.abs(n).toLocaleString('bn-BD');
+              }
+            }
+          }
+        }
+      },
+      plugins: [ChartDataLabels]
+    });
+  }
+
   function drawTypeCategoryDoughnut(type, transactions) {
     const canvas = document.getElementById("typeCategoryChart");
     if (!canvas) return;
@@ -540,7 +787,7 @@ function transactionFilter() {
     const values = cats.map(c => categoryTotals[c]);
     const total = values.reduce((s, v) => s + v, 0);
 
-    const palette = type === "income" ? _MONTHDAY_INCOME_SHADES : _MONTHDAY_EXPENSE_SHADES;
+    const palette = type === "income" ? _MONTHDAY_INCOME_EXTENDED : _MONTHDAY_EXPENSE_EXTENDED;
     const colors = cats.map((c, i) => {
       if (_MONTHDAY_SPECIAL_COLORS[c]) return _MONTHDAY_SPECIAL_COLORS[c];
       return palette[i % palette.length];
@@ -548,7 +795,6 @@ function transactionFilter() {
 
     const hasData = cats.length > 0 && total > 0;
 
-    // ✅ Date range
     const allDates = (transactions || [])
       .map(tx => tx.date)
       .filter(d => d)
@@ -584,7 +830,7 @@ function transactionFilter() {
         const maxW = holeR * 1.7;
         const fontFamily = 'SolaimanLipi, sans-serif';
 
-        let valueSize = Math.min(24, holeR * 0.44);
+        let valueSize = Math.min(22, holeR * 0.42);
         c.save();
         c.textAlign = 'center';
         c.textBaseline = 'middle';
@@ -601,11 +847,11 @@ function transactionFilter() {
         let labelSize = Math.max(8, Math.min(11, holeR * 0.2));
         c.font = `700 ${labelSize}px ${fontFamily}`;
         c.globalAlpha = 0.9;
-        c.fillText(labelText, cx, cy - valueSize * 0.75);
+        c.fillText(labelText, cx, cy - valueSize * 0.72);
 
         c.globalAlpha = 1;
         c.font = `800 ${valueSize}px ${fontFamily}`;
-        c.fillText(valueText, cx, cy + labelSize * 0.6);
+        c.fillText(valueText, cx, cy + labelSize * 0.65);
         c.restore();
       }
     };
@@ -619,51 +865,40 @@ function transactionFilter() {
           backgroundColor: hasData ? colors : ['rgba(255,255,255,0.12)'],
           borderColor: '#ffffff',
           borderWidth: hasData ? 2 : 0,
-          hoverOffset: hasData ? 5 : 0
+          hoverOffset: hasData ? 6 : 0
         }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         cutout: '55%',
-        layout: { padding: { top: 8, bottom: 6, left: 6, right: 6 } },
+        layout: { padding: { top: 8, bottom: 8, left: 8, right: 8 } },
         plugins: {
           title: {
             display: hasData && dateRangeText !== '',
             text: dateRangeText,
             color: '#ffffff',
             font: { size: 13, weight: 'bold', family: 'SolaimanLipi, sans-serif' },
-            padding: { bottom: 10, top: 2 }
+            padding: { bottom: 12, top: 2 }
           },
-          legend: {
-            display: hasData,
-            position: 'bottom',
-            labels: {
-              color: '#ffffff',
-              font: { size: 11, weight: 'bold' },
-              boxWidth: 10,
-              boxHeight: 10,
-              padding: 10,
-              usePointStyle: true,
-              pointStyle: 'circle'
-            }
-          },
+          legend: { display: false },
           tooltip: {
             enabled: hasData,
-            backgroundColor: 'rgba(0,0,0,0.85)',
+            backgroundColor: 'rgba(0,0,0,0.9)',
             titleColor: '#ffffff',
             bodyColor: '#ffffff',
-            borderColor: 'rgba(255,255,255,0.2)',
+            borderColor: 'rgba(255,255,255,0.25)',
             borderWidth: 1,
-            padding: 10,
-            titleFont: { size: 12, weight: 'bold' },
+            padding: 12,
+            titleFont: { size: 13, weight: 'bold' },
             bodyFont: { size: 12 },
             callbacks: {
+              title: (items) => items[0]?.label || '',
               label: (item) => {
                 const v = Number(item.raw) || 0;
                 const pct = total > 0 ? (v / total) * 100 : 0;
                 const pctStr = pct.toFixed(1).replace(/\d/g, d => banglaDigits[d]);
-                return `${item.label}: ${formatTaka(v)} (${pctStr}%)`;
+                return `${formatTaka(v)} (${pctStr}%)`;
               }
             }
           },
@@ -671,21 +906,32 @@ function transactionFilter() {
             display: (c) => {
               if (!hasData) return false;
               const v = Number(c.dataset.data[c.dataIndex]) || 0;
-              return total > 0 && (v / total) >= 0.05;
+              return total > 0 && (v / total) >= 0.08;
             },
             color: '#ffffff',
-            textStrokeColor: 'rgba(0,0,0,0.7)',
-            textStrokeWidth: 2,
-            font: { weight: 'bold', size: 11 },
+            textStrokeColor: 'rgba(0,0,0,0.8)',
+            textStrokeWidth: 2.5,
+            font: { weight: 'bold', size: 10, family: 'SolaimanLipi, sans-serif' },
+            textAlign: 'center',
+            anchor: 'center',
+            align: 'center',
             formatter: (value, c) => {
               const pct = total > 0 ? (value / total) * 100 : 0;
-              return Math.round(pct).toString().replace(/\d/g, d => banglaDigits[d]) + '%';
+              const pctText = Math.round(pct).toString().replace(/\d/g, d => banglaDigits[d]) + '%';
+              if (pct >= 15) {
+                let catName = c.chart.data.labels[c.dataIndex] || '';
+                if (catName.length > 10) catName = catName.slice(0, 9) + '…';
+                return `${catName}\n${pctText}`;
+              }
+              return pctText;
             }
           }
         }
       },
       plugins: [ChartDataLabels, centerTextPlugin]
     });
+
+    renderCustomLegend(cats, values, colors, total);
   }
 
   function parseDateSafe(dateStr) {
@@ -718,9 +964,9 @@ function transactionFilter() {
       try { _monthdayTypeChart.destroy(); } catch (e) {}
       _monthdayTypeChart = null;
     }
+    clearTypeLegend();
   }
 
-  // ============== তারিখ ফিল্টার ==============
   function filterByDate(userId, date) {
     const tbody = document.querySelector("#filteredTable tbody");
     if (!tbody) return;
@@ -755,9 +1001,12 @@ function transactionFilter() {
         tbody.innerHTML = "";
         let grandIncome = 0, grandExpense = 0;
 
+        const dateLabel = formatDateBn(date);
+        const rowspan = entries.length + 1;
+
         entries
           .sort((a, b) => (b[1].income + b[1].expense) - (a[1].income + a[1].expense))
-          .forEach(([cat, totals]) => {
+          .forEach(([cat, totals], catIdx) => {
             grandIncome += totals.income;
             grandExpense += totals.expense;
 
@@ -767,8 +1016,12 @@ function transactionFilter() {
             if (cat === "লোন গ্রহণ") row.classList.add("loan-taken");
             else if (cat === "লোন পরিশোধ") row.classList.add("loan-repaid");
 
+            const dateCell = catIdx === 0
+              ? `<td rowspan="${rowspan}" style="vertical-align:middle; text-align:center; font-weight:700;">${dateLabel}</td>`
+              : "";
+
             row.innerHTML = `
-              <td>${date}</td>
+              ${dateCell}
               <td>${cat}</td>
               <td>${totals.income > 0 ? formatTaka(totals.income) : ""}</td>
               <td>${totals.expense > 0 ? formatTaka(totals.expense) : ""}</td>
@@ -779,7 +1032,7 @@ function transactionFilter() {
         const totalRow = document.createElement("tr");
         totalRow.classList.add("total-row");
         totalRow.innerHTML = `
-          <td colspan="2" style="text-align:left;"><strong>মোট</strong></td>
+          <td style="text-align:left;"><strong>মোট</strong></td>
           <td><strong>${formatTaka(grandIncome)}</strong></td>
           <td><strong>${formatTaka(grandExpense)}</strong></td>
         `;
@@ -796,7 +1049,6 @@ function transactionFilter() {
     _monthdayDateUnsubs.push(unsub);
   }
 
-  // ============== মাস ফিল্টার — তারিখ → ক্যাটাগরি গ্রুপড ==============
   function filterByMonth(userId, month) {
     const tbody = document.querySelector("#filteredTable tbody");
     if (!tbody) return;
@@ -843,12 +1095,20 @@ function transactionFilter() {
         tbody.innerHTML = "";
         let grandIncome = 0, grandExpense = 0;
 
-        dates.forEach((date) => {
+        dates.forEach((date, dateIdx) => {
+          if (dateIdx > 0) {
+            const spacer = document.createElement("tr");
+            spacer.classList.add("date-spacer");
+            spacer.innerHTML = `<td colspan="4" style="height:18px; padding:0 !important; border:none !important; background:transparent !important;"></td>`;
+            tbody.appendChild(spacer);
+          }
+
           const cats = Object.entries(dateMap[date]).sort(
             (a, b) => (b[1].income + b[1].expense) - (a[1].income + a[1].expense)
           );
 
           const dateLabel = formatDateBn(date);
+          const rowspan = cats.length + 1;
 
           let dayIncome = 0, dayExpense = 0;
 
@@ -865,7 +1125,7 @@ function transactionFilter() {
             else if (cat === "লোন পরিশোধ") row.classList.add("loan-repaid");
 
             const dateCell = catIdx === 0
-              ? `<td rowspan="${cats.length}" style="vertical-align:middle; text-align:center; font-weight:700;">${dateLabel}</td>`
+              ? `<td rowspan="${rowspan}" style="vertical-align:middle; text-align:center; font-weight:700;">${dateLabel}</td>`
               : "";
 
             row.innerHTML = `
@@ -877,14 +1137,11 @@ function transactionFilter() {
             tbody.appendChild(row);
           });
 
-          // ✅ দিন মোট → "মোট"
           const dayTotalRow = document.createElement("tr");
           dayTotalRow.classList.add("total-row");
           dayTotalRow.style.background = "rgba(255,255,255,0.05)";
           dayTotalRow.innerHTML = `
-            <td colspan="2" style="text-align:left; font-style:italic;">
-              <strong>মোট</strong>
-            </td>
+            <td style="text-align:left; font-style:italic;"><strong>মোট</strong></td>
             <td><strong>${formatTaka(dayIncome)}</strong></td>
             <td><strong>${formatTaka(dayExpense)}</strong></td>
           `;
@@ -912,7 +1169,6 @@ function transactionFilter() {
     _monthdayMonthUnsubs.push(unsub);
   }
 
-  // ============== Daily Summary ==============
   function calculateDailySummary(userId, date) {
     _monthdayDailySummaryUnsubs.forEach(fn => { try { fn(); } catch(e){} });
     _monthdayDailySummaryUnsubs.length = 0;
@@ -1013,7 +1269,6 @@ function transactionFilter() {
     _monthdayDailySummaryUnsubs.push(unsub);
   }
 
-  // ============== Monthly Summary ==============
   function calculateMonthlySummary(userId, month) {
     const [year, mon] = month.split("-").map(Number);
     if (!year || !mon) return;
@@ -1120,7 +1375,6 @@ function transactionFilter() {
     _monthdayMonthlySummaryUnsubs.push(unsub);
   }
 
-  // ============== 3-Layer Concentric Doughnut — Date/Month Filter ==============
   function drawFilterCategoryDoughnut(incomeData, expenseData) {
     const canvas = document.getElementById("filterCategoryChart");
     if (!canvas) return;
@@ -1372,7 +1626,6 @@ function transactionFilter() {
   }
 }
 
-// Local showTab — global override প্রতিরোধ
 function showFilterTab(event, tabId) {
   document.querySelectorAll("#dateFilterTab, #typeFilterTab").forEach(t => t.style.display = 'none');
   document.querySelectorAll("#content .tab-btn").forEach(b => b.classList.remove('active'));
