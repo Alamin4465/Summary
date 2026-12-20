@@ -1,5 +1,3 @@
-
-
 let _monthdayFilterChart = null;
 let _monthdayTypeChart = null;
 
