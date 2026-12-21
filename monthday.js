@@ -1,3 +1,11 @@
+// ============================================
+// monthday.js — সম্পূর্ণ
+//   ✅ Custom legend-এ % এর পাশে ৳ Taka amount
+//   ✅ সব ক্যাটাগরি আলাদা (কোনো "অন্যান্য" নেই)
+//   ✅ Category select → Line chart (date-wise)
+//   ✅ মাস ফিল্টারে transparent gap
+// ============================================
+
 let _monthdayFilterChart = null;
 let _monthdayTypeChart = null;
 
