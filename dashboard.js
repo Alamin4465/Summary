@@ -12,9 +12,9 @@
 //  ০৭. ওয়ালেট স্লাইডার লজিক
 //  ০৮. ট্রেন্ড/পার্সেন্টেজ UI
 //  ০৯. রেট → কালার
-//  ১০. সেভিংস গেজ
-//  ১১. সামারি বার চার্ট
-//  ১২. 3-Layer Doughnut Category Chart (+ লোন % হেল্পার)
+//  ১০. সেভিংস গেজ (ApexCharts radialBar — অপরিবর্তিত)
+//  ১১. সামারি ডোনাট চার্ট (৩-কালার ৩৬০°) ← NEW
+//  ১২. 3-Layer Doughnut Category Chart
 //  ১৩. লোন সারসংক্ষেপ কার্ড
 //  ১৪. infoBox Plugin
 //  ১৫. লাইন চার্ট
@@ -635,7 +635,6 @@ function cleanupDashboard() {
   lineChartInstance = null;
   _lineChartDateData = null;
   savingTrendGaugeInstance = null;
-  // ✅ FIX: ড্যাশবোর্ড থেকে বেরিয়ে গেলে দিন-টগল ডিফল্ট ১৫-তে রিসেট
   _lineChartDays = 15;
 }
 
@@ -1237,7 +1236,7 @@ function getColor(rate) {
 
 
 // ============================================
-// 📌 সেকশন ১০: সেভিংস গেজ
+// 📌 সেকশন ১০: সেভিংস গেজ (ApexCharts radialBar — অপরিবর্তিত)
 // ============================================
 let savingTrendGaugeInstance = null;
 function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
@@ -1270,20 +1269,166 @@ function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
 
 
 // ============================================
-// 📌 সেকশন ১১: সামারি বার চার্ট
+// 📌 সেকশন ১১: সামারি ডোনাট চার্ট — ৩-কালার ৩৬০°  ← NEW
+// ✅ আয় (সবুজ) + ব্যয় (লাল) + অবশিষ্ট (নীল)
+// ✅ মাঝখানে মোট আয়
+// ✅ নিচে legend
 // ============================================
 function drawSummaryChart(income, expense, balance) {
   const canvas = document.getElementById('summaryChart');
   if (!canvas) return;
-  canvas.removeAttribute('height'); canvas.removeAttribute('width');
+  canvas.removeAttribute('height');
+  canvas.removeAttribute('width');
   const ctx = canvas.getContext('2d');
-  if (window._summaryChartInstance) { try { window._summaryChartInstance.destroy(); } catch (e) {} window._summaryChartInstance = null; }
 
+  if (window._summaryChartInstance) {
+    try { window._summaryChartInstance.destroy(); } catch (e) {}
+    window._summaryChartInstance = null;
+  }
+
+  const inc = Number(income) || 0;
+  const exp = Number(expense) || 0;
+  const bal = Number(balance) || 0;
+  const SUM = inc + exp + bal;
+
+  // ---- Empty state ----
+  if (SUM <= 0) {
+    window._summaryChartInstance = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['কোনো ডাটা নেই'],
+        datasets: [{
+          data: [1],
+          backgroundColor: ['rgba(255,255,255,0.12)'],
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '60%',
+        plugins: {
+          legend: { display: false },
+          title: {
+            display: true,
+            text: 'কোনো ডাটা নেই',
+            color: '#ffffff',
+            font: { size: 14, family: 'SolaimanLipi, sans-serif' }
+          },
+          datalabels: { display: false }
+        }
+      },
+      plugins: [ChartDataLabels]
+    });
+    return;
+  }
+
+  const COLORS = ['#4caf50', '#f44336', '#2196f3'];
+  const LABELS = ['আয়', 'ব্যয়', 'অবশিষ্ট'];
+  const DATA = [inc, exp, bal];
+
+  // ---- Center text plugin ----
+  const centerPlugin = {
+    id: 'summaryCenter',
+    afterDraw(chart) {
+      const area = chart.chartArea;
+      if (!area) return;
+      const c = chart.ctx;
+      const cx = (area.left + area.right) / 2;
+      const cy = (area.top + area.bottom) / 2;
+      const R = Math.min(area.right - area.left, area.bottom - area.top) / 2;
+      const holeR = R * 0.60;
+      if (holeR < 18) return;
+
+      c.save();
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.shadowColor = 'rgba(0,0,0,0.45)';
+      c.shadowBlur = 8;
+      c.fillStyle = '#ffffff';
+      const fontFamily = 'SolaimanLipi, sans-serif';
+
+      const labelText = 'মোট আয়';
+      const valueText = '৳' + toBanglaNumber(inc);
+
+      let valueSize = Math.min(24, holeR * 0.42);
+      while (valueSize > 9) {
+        c.font = `800 ${valueSize}px ${fontFamily}`;
+        if (c.measureText(valueText).width <= holeR * 1.7) break;
+        valueSize -= 1;
+      }
+      const labelSize = Math.max(9, Math.min(12, holeR * 0.22));
+
+      c.globalAlpha = 0.9;
+      c.font = `700 ${labelSize}px ${fontFamily}`;
+      c.fillText(labelText, cx, cy - valueSize * 0.72);
+
+      c.globalAlpha = 1;
+      c.font = `800 ${valueSize}px ${fontFamily}`;
+      c.fillText(valueText, cx, cy + labelSize * 0.65);
+      c.restore();
+    }
+  };
+
+  // ---- Chart render — FULL CIRCLE 360° ----
   window._summaryChartInstance = new Chart(ctx, {
-    type: 'bar',
-    data: { labels: ['আয়', 'ব্যয়', 'অবশিষ্ট'], datasets: [{ data: [Number(income)||0, Number(expense)||0, Number(balance)||0], backgroundColor: ['#4caf50', '#f44336', '#2196f3'], borderRadius: 6 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { color: 'white', font: { weight: 'bold', size: 16 }, anchor: 'end', align: 'start', formatter: function (value) { return '৳' + toBanglaNumber(value); } } }, scales: { y: { beginAtZero: true, ticks: { display: false }, grid: { color: 'rgba(255,255,255,0.15)' } }, x: { ticks: { color: 'white', font: { size: 14, weight: 'bold' } } } } },
-    plugins: [ChartDataLabels]
+    type: 'doughnut',
+    data: {
+      labels: LABELS,
+      datasets: [{
+        data: DATA,
+        backgroundColor: COLORS,
+        borderColor: '#ffffff',
+        borderWidth: 2,
+        hoverOffset: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '60%',
+      layout: { padding: { top: 6, bottom: 6, left: 6, right: 6 } },
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: '#ffffff',
+            font: { size: 12, weight: 'bold', family: 'SolaimanLipi, sans-serif' },
+            padding: 12,
+            usePointStyle: true,
+            pointStyle: 'circle'
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(0,0,0,0.85)',
+          titleColor: '#ffffff',
+          bodyColor: '#ffffff',
+          borderColor: 'rgba(255,255,255,0.2)',
+          borderWidth: 1,
+          padding: 10,
+          titleFont: { size: 13, weight: 'bold' },
+          bodyFont: { size: 12 },
+          callbacks: {
+            label: (c) => {
+              const pct = (c.raw / SUM) * 100;
+              return `${c.label}: ৳${toBanglaNumber(c.raw)} (${convertToBanglaNumber(pct.toFixed(1))}%)`;
+            }
+          }
+        },
+        datalabels: {
+          color: '#ffffff',
+          textStrokeColor: 'rgba(0,0,0,0.75)',
+          textStrokeWidth: 2.5,
+          font: { weight: 'bold', size: 12, family: 'SolaimanLipi, sans-serif' },
+          formatter: (v, c) => {
+            const pct = (v / SUM) * 100;
+            return `${c.chart.data.labels[c.dataIndex]}\n${convertToBanglaNumber(Math.round(pct))}%`;
+          },
+          display: (c) => (c.dataset.data[c.dataIndex] / SUM) >= 0.08
+        }
+      }
+    },
+    plugins: [ChartDataLabels, centerPlugin]
   });
 }
 
@@ -1293,7 +1438,6 @@ function drawSummaryChart(income, expense, balance) {
 // ============================================
 const CATEGORY_CHART_CUTOUT = 0.50;
 
-// ✅ FIX: লোন গ্রহণ না থাকলেও পরিশোধ থাকলে ১০০% (ডোনাটের সাথে সামঞ্জস্য)
 function _loanPercent(taken, repaid) {
   taken = Number(taken) || 0;
   repaid = Number(repaid) || 0;
@@ -1564,7 +1708,6 @@ function renderLoanCard(totalTaken, totalRepaid) {
   const percent = _loanPercent(taken, repaid);
 
   const color = taken > 0 ? getColor(percent) : 'rgba(255,255,255,0.6)';
-  // ✅ FIX: নিরপেক্ষ সাদা ট্র্যাক (আগে getColor(0) = গাঢ় লাল ছিল)
   const trackColor = 'rgba(255,255,255,0.18)';
 
   let headline, subline;
