@@ -1,11 +1,29 @@
-//==============================
+// ============================================
+// from.js — সম্পূর্ণ (Final: Duplicate-Safe + Loan Chart/Table Polish)
+//
+// 🛡️ লোড/ডুপ্লিকেট নিরাপত্তা (সেকশন ০০):
+//  ✅ পুরো ফাইল একটি IIFE-র ভেতরে — এখানকার কোনো let/const/function অন্য ফাইলের
+//     (main.js, dashboard.js ইত্যাদি) নামের সাথে সংঘর্ষ করে না
+//     (আগে top-level `let unsubForms...` একই পেজে ২বার লোড হলে "already been declared" এরর দিত)
+//  ✅ একই পেজে from.js ২বার লোড হলে দ্বিতীয়বার চুপচাপ বাদ (guard)
+//  ✅ বাইরে শুধু ২টি নাম খোলা: window.lonefrom ও window.showFromTab
+//
+// 🔧 এই ভার্সনের ফিক্স:
+//  সেকশন ৫.১১: নামের <select> শুধু তালিকা বদলালেই নতুন করে বানানো হয় (ড্রপডাউন খোলা থাকলে বন্ধ হয় না)
+//  সেকশন ৫.১৩: ডোনাট চার্টে টাকার অঙ্ক দেখানো — মাঝখানে "মোট লোন + টাকা", স্লাইসে %, লেজেন্ডে প্রতিটির টাকা;
+//              datalabels প্লাগইন বন্ধ রেখে নিজস্ব প্লাগইনে আঁকা (ইংরেজি সংখ্যা ঢোকার ঝুঁকি নেই); কমেন্ট সংশোধন
+//  সেকশন ৫.১৪: টেবিলের "মোট পরিশোধ" এখন চার্টের মতোই cap করা (প্রতি ব্যক্তির পরিশোধ ≤ গ্রহণ)
+//              — তাই মোট গ্রহণ − মোট পরিশোধ = মোট অবশিষ্ট সবসময় মেলে
+// ============================================
+//
 // সূচিপত্র:
+//  সেকশন ০০: লোড গার্ড ও IIFE (ডুপ্লিকেট-নিরাপদ)
 //  সেকশন ০১: গ্লোবাল ভ্যারিয়েবল ও লিসেনার হোল্ডার
 //  সেকশন ০২: লিসেনার ক্লিনআপ
 //  সেকশন ০৩: HTML এস্কেপ হেল্পার (XSS প্রতিরোধ)
 //  সেকশন ০৪: নিজস্ব alert ডায়ালগ (fallback)
 //  সেকশন ০৫: MAIN ENTRY — lonefrom()
-//     ৫.১  HTML skeleton (৩টি ট্যাব)            ← 🆕 লোন সারসংক্ষেপের নিচে চার্টের ক্যানভাস যোগ
+//     ৫.১  HTML skeleton (৩টি ট্যাব)
 //     ৫.২  Firestore রেফারেন্স + DOM এলিমেন্ট + state
 //     ৫.৩  স্ট্যাটাস মেসেজ হেল্পার
 //     ৫.৪  সংখ্যা ও তারিখ ফরম্যাটার
@@ -17,22 +35,37 @@
 //     ৫.১০ সাম্প্রতিক লেনদেন টেবিল
 //     ৫.১১ লোন সেকশন — ডাইনামিক নাম ইনপুট/সিলেক্ট
 //     ৫.১২ লোন ফর্ম সাবমিট
-//     ৫.১৩ 🆕 লোন ডোনাট চার্ট (লোন সারসংক্ষেপ টেবিলের নিচে)
-//     ৫.১৪ লোন টেবিল ও সারসংক্ষেপ              ← 🆕 টেবিলে "মোট" সারি; শেষে চার্ট রেন্ডার ডাকা হয়
+//     ৫.১৩ লোন ডোনাট চার্ট
+//     ৫.১৪ লোন টেবিল ও সারসংক্ষেপ (মোট সারিসহ)
 //     ৫.১৫ ট্রান্সফার টেবিল
 //     ৫.১৬ ট্রান্সফার ফর্ম সাবমিট
 //     ৫.১৭ প্রাথমিক লোড
 //  সেকশন ০৬: ট্যাব সুইচার
+//  সেকশন ০৭: বাইরে খোলা নাম (window.lonefrom / window.showFromTab)
 // ============================================
+
+
+// ============================================
+// 📌 সেকশন ০০: লোড গার্ড ও IIFE (ডুপ্লিকেট-নিরাপদ)
+// - ফাইলের বাকি সব কোড এই IIFE-র ভেতরে; শেষে সেকশন ০৭-এ বন্ধ হয়
+// - (ভেতরের কোড ইচ্ছা করেই আলাদা করে indent করা হয়নি — ডিফ/তুলনা সহজ রাখতে)
+// ============================================
+(function () {
+if (window.__fromJsLoaded) {
+  console.warn('from.js ইতিমধ্যে লোড হয়েছে — দ্বিতীয়বারের লোড বাদ দেওয়া হলো।');
+  return;
+}
+window.__fromJsLoaded = true;
 
 
 // ============================================
 // 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল ও লিসেনার হোল্ডার
+// (এখন IIFE-র ভেতরের — বাইরের কোনো ফাইলের সাথে সংঘর্ষ নেই)
 // ============================================
-let unsubFormsAuth = null;          // auth state listener unsubscribe
-let unsubFormsCategories = null;    // categories listener unsubscribe
-let unsubFormsWallets = null;       // wallets listener unsubscribe
-let unsubFormsTransactions = null;  // transactions listener (সাম্প্রতিক + লোন + ট্রান্সফার — তিনটির জন্য একটাই)
+let unsubFormsAuth = null;
+let unsubFormsCategories = null;
+let unsubFormsWallets = null;
+let unsubFormsTransactions = null;
 
 
 // ============================================
@@ -105,14 +138,12 @@ if (typeof window.customAlert !== "function") {
 // 📌 সেকশন ০৫: MAIN ENTRY — lonefrom()
 // ============================================
 function lonefrom() {
-  // পুরনো auth unsubscribe + সব লিসেনার ক্লিয়ার
   if (unsubFormsAuth) {
     try { unsubFormsAuth(); } catch (e) {}
     unsubFormsAuth = null;
   }
   cleanupFormListeners();
 
-  // auth listener
   unsubFormsAuth = firebase.auth().onAuthStateChanged(user => {
     if (!user) return;
     const userRef = firebase.firestore().collection("users").doc(user.uid);
@@ -187,7 +218,6 @@ function lonefrom() {
 
         <div id="loanSummary" class="loan-summary"></div>
 
-        <!-- 🆕 ডোনাট চার্ট — লোন সারসংক্ষেপের নিচে (রেন্ডার: সেকশন ৫.১৩) -->
         <div style="max-width:350px; margin:20px auto; height:260px;">
           <canvas id="loanChart"></canvas>
         </div>
@@ -243,11 +273,10 @@ function lonefrom() {
     const loanSubmitBtn      = document.getElementById("loanSubmitBtn");
     const transferSubmitBtn  = document.getElementById("transferSubmitBtn");
 
-    // runtime state
     let allWallets = [];
-    let lastTransactionsSnapshot = null;       // সাম্প্রতিক + লোন + ট্রান্সফার — তিনটিই এটা থেকে রেন্ডার হয়
-    let updateLoanNamesFromSnapshot = null;    // লোন সেকশন সেট করে দেয় (৫.১১)
-    let loanChartInstance = null;              // লোন সামারি ডোনাট চার্ট (৫.১৩)
+    let lastTransactionsSnapshot = null;
+    let updateLoanNamesFromSnapshot = null;
+    let loanChartInstance = null;
 
 
     // --------------------------------------------
@@ -284,7 +313,6 @@ function lonefrom() {
     }
 
     // টাকার অঙ্ক: দশমিকের পর ঠিক ২ ডিজিট, বাংলা সংখ্যায়
-    // (floating point ভুল যেমন 0.30000000000000004 → ০.৩০)
     function formatBanglaMoney(number) {
       let n = Number(number);
       if (!Number.isFinite(n)) n = 0;
@@ -293,16 +321,22 @@ function lonefrom() {
       return formatBanglaNumber(n.toFixed(2));
     }
 
+    // XSS নিরাপদ: ভুল ফরম্যাট হলে escapeHtml() করে ফেরত; ভ্যালিড হলে parsed integer ব্যবহার
     function formatDateToBangla(dateStr) {
       if (!dateStr) return "";
       const monthsBn = ["জানুয়ারী", "ফেব্রুয়ারী", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
       const parts = String(dateStr).split("-");
-      if (parts.length !== 3) return dateStr;
-      const year = formatBanglaNumber(parts[0]);
-      const monthIdx = parseInt(parts[1], 10) - 1;
-      const day = formatBanglaNumber(parts[2]);
-      if (monthIdx < 0 || monthIdx > 11 || isNaN(monthIdx)) return dateStr;
-      return `${day} ${monthsBn[monthIdx]} ${year}`;
+      if (parts.length !== 3) return escapeHtml(String(dateStr));
+
+      const yearNum  = parseInt(parts[0], 10);
+      const monthNum = parseInt(parts[1], 10);
+      const dayNum   = parseInt(parts[2], 10);
+      if (isNaN(yearNum) || isNaN(monthNum) || isNaN(dayNum)) return escapeHtml(String(dateStr));
+      if (monthNum < 1 || monthNum > 12 || dayNum < 1 || dayNum > 31) return escapeHtml(String(dateStr));
+
+      const year = formatBanglaNumber(String(yearNum).padStart(4, '0'));
+      const day  = formatBanglaNumber(String(dayNum).padStart(2, '0'));
+      return `${day} ${monthsBn[monthNum - 1]} ${year}`;
     }
 
 
@@ -327,10 +361,15 @@ function lonefrom() {
 
     // --------------------------------------------
     // 📌 ৫.৬) ক্যাটেগরি লোড
+    // খালি টাইপেও পুরনো লিসেনার unsubscribe + ড্রপডাউন রিসেট
     // --------------------------------------------
     function loadCategories(type) {
-      if (!type) return;
       if (unsubFormsCategories) { try { unsubFormsCategories(); } catch (e) {} unsubFormsCategories = null; }
+
+      if (!type) {
+        categorySelect.innerHTML = '<option value="">ক্যাটেগরি নির্বাচন করুন</option>';
+        return;
+      }
 
       unsubFormsCategories = userRef.collection("categories")
         .where("type", "==", type)
@@ -380,7 +419,6 @@ function lonefrom() {
               const data = doc.data();
               allWallets.push({ id: doc.id, ...data });
 
-              // ব্যালেন্স দশমিকের পর ২ ডিজিট
               const label = `${data.name} (${formatBanglaMoney(data.balance)} ৳)`;
 
               const opt = document.createElement("option");
@@ -488,13 +526,12 @@ function lonefrom() {
         await batch.commit();
 
         // ফর্ম রিসেট — টাইপ আগের মতো রাখি
-        // (ক্যাটেগরির অপশনগুলো reset() মোছে না, তাই আবার লোড করার দরকার নেই — Firestore read বাঁচে)
         e.target.reset();
         typeSelect.value = type;
 
         setStatus("লেনদেন সংরক্ষিত হয়েছে ও ওয়ালেট ব্যালেন্স আপডেট হয়েছে");
 
-        // সাইডবারের সঞ্চয় স্ট্যাটাস রিফ্রেশ (সঞ্চয় এন্ট্রি হলে "আজকের সঞ্চয় সম্পন্ন" দেখাবে)
+        // সাইডবারের সঞ্চয় স্ট্যাটাস রিফ্রেশ (main.js এর ফাংশন, থাকলে)
         if (typeof checkTodaySavingFromTransactions === 'function') {
           checkTodaySavingFromTransactions(user.uid);
         }
@@ -560,6 +597,8 @@ function lonefrom() {
 
     // --------------------------------------------
     // 📌 ৫.১১) লোন সেকশন — ডাইনামিক নাম ইনপুট/সিলেক্ট
+    // - নামের ইনপুট reuse (ফোকাস হারায় না)
+    // - 🔧 নামের <select> শুধু তালিকা বদলালেই নতুন করে বানানো হয়
     // --------------------------------------------
     function renderLoanSection() {
       const container = document.getElementById('loanNameContainer');
@@ -584,6 +623,8 @@ function lonefrom() {
       }
 
       function createNameInput() {
+        // ইতিমধ্যে input থাকলে reuse — ফোকাস/কার্সর হারাবে না
+        if (nameInput && container.contains(nameInput)) return;
         container.innerHTML = '';
         nameInput = document.createElement('input');
         nameInput.type = 'text';
@@ -599,6 +640,7 @@ function lonefrom() {
         nameSelect = document.createElement('select');
         nameSelect.className = 'form-input';
         nameSelect.id = 'loanName';
+        nameSelect.dataset.key = options.join('|'); // 🔧 তালিকার "ছাপ" — বদলায়নি কিনা বুঝতে
 
         const defaultOption = document.createElement('option');
         defaultOption.value = '';
@@ -631,7 +673,6 @@ function lonefrom() {
       }
 
       // লোন পরিশোধ টাইপে: যাদের অবশিষ্ট লোন আছে শুধু তাদের নাম দেখাই
-      // (গ্রহণ-পরিশোধের ক্রম যাই হোক, যোগ-বিয়োগ করে হিসাব — তাই সবসময় সঠিক)
       function updateLoanNames() {
         const val = typeSelectLoan.value;
         if (val === 'loan') {
@@ -657,10 +698,14 @@ function lonefrom() {
             }
           });
 
-          // শুধু ধনাত্মক অবশিষ্ট (০.০০৪ — floating point নিরাপত্তা)
           const remainingNames = Object.keys(loanBalance).filter(n => loanBalance[n] > 0.004);
 
-          // বেছে নেওয়া নাম থাকলে ড্রপডাউন নতুন করে বানানোর পরও ধরে রাখি
+          // 🔧 তালিকা একই থাকলে <select> আর নতুন করে বানাই না (খোলা ড্রপডাউন বন্ধ হবে না)
+          if (nameSelect && container.contains(nameSelect) &&
+              nameSelect.dataset.key === remainingNames.join('|')) {
+            return;
+          }
+
           const prevName = nameSelect ? nameSelect.value : '';
           createNameSelect(remainingNames);
           if (prevName && remainingNames.includes(prevName)) nameSelect.value = prevName;
@@ -760,18 +805,19 @@ function lonefrom() {
 
 
     // --------------------------------------------
-    // 📌 ৫.১৩) 🆕 লোন ডোনাট চার্ট (লোন সারসংক্ষেপ টেবিলের নিচে)
-    // - দুই স্লাইস: পরিশোধ + অবশিষ্ট (দুটো মিলেই মোট লোন), তাই মোট আলাদা স্লাইস নয়
-    // - শুধু চার্ট; মোট টাকা দেখায় সারসংক্ষেপ টেবিলের "মোট" সারি (৫.১৪)
-    // - "অবশিষ্ট" = প্রতি ব্যক্তির ধনাত্মক অবশিষ্টের যোগফল (সারসংক্ষেপ টেবিলের সাথে মেলে)
+    // 📌 ৫.১৩) লোন ডোনাট চার্ট (লোন সারসংক্ষেপ টেবিলের নিচে)
+    // - দুই স্লাইস: পরিশোধ (সবুজ) + অবশিষ্ট (লাল); দুটো মিলেই মোট লোন
+    // - 🔧 টাকার অঙ্ক দেখায়: মাঝখানে মোট লোন, স্লাইসে শতকরা %, লেজেন্ডে "পরিশোধ: X ৳ / অবশিষ্ট: Y ৳"
+    // - রঙ: সবুজ = পরিশোধ, লাল = অবশিষ্ট
+    //   (🔧 এটা লোন চার্টের নিজস্ব পছন্দ; dashboard.js-এ সবুজ/লাল আয়/ব্যয়ের জন্য — দুটো আলাদা অর্থ)
+    // - প্রতি ব্যক্তির পরিশোধ cap করা (≤ গ্রহণ), যাতে বেশি পরিশোধে স্লাইস ১০০% ছাড়ায় না
     // - একই snapshot থেকে হিসাব — বাড়তি Firestore read নেই
-    // - renderLoans() (৫.১৪) শেষে এটি ডাকে, তাই ডাটা বদলালে নিজে আপডেট হয়
+    // - renderLoans() (৫.১৪) শেষে এটি ডাকে
     // --------------------------------------------
     function renderLoanOverview() {
       const canvas = document.getElementById("loanChart");
       if (!canvas || !lastTransactionsSnapshot) return;
 
-      let totalTaken = 0, totalRepaid = 0;
       const byPerson = {};
 
       lastTransactionsSnapshot.forEach(doc => {
@@ -783,20 +829,23 @@ function lonefrom() {
         const amt = Number(d.amount) || 0;
         byPerson[name] = byPerson[name] || { taken: 0, repaid: 0 };
 
-        if (d.category === 'লোন গ্রহণ') { totalTaken += amt;  byPerson[name].taken  += amt; }
-        else                            { totalRepaid += amt; byPerson[name].repaid += amt; }
+        if (d.category === 'লোন গ্রহণ') byPerson[name].taken  += amt;
+        else                            byPerson[name].repaid += amt;
       });
 
+      let totalRepaidCapped = 0;
       let totalRemaining = 0;
       Object.keys(byPerson).forEach(n => {
-        const rem = byPerson[n].taken - byPerson[n].repaid;
+        const p = byPerson[n];
+        totalRepaidCapped += Math.min(p.repaid, p.taken);
+        const rem = p.taken - p.repaid;
         if (rem > 0.004) totalRemaining += rem;
       });
 
       // Chart.js লোড না থাকলে চার্ট আঁকা হবে না
       if (typeof Chart === 'undefined') return;
 
-      const hasData = (totalRepaid + totalRemaining) > 0.004;
+      const hasData = (totalRepaidCapped + totalRemaining) > 0.004;
       const textColor = getComputedStyle(canvas.parentElement).color || '#888';
 
       if (loanChartInstance) {
@@ -804,13 +853,49 @@ function lonefrom() {
         loanChartInstance = null;
       }
 
+      // 🔧 নিজস্ব প্লাগইন: ডোনাটের মাঝখানে "মোট লোন + টাকা" এবং বড় স্লাইসে শতকরা %
+      const chartValues = hasData ? [totalRepaidCapped, totalRemaining] : [];
+      const chartTotal = totalRepaidCapped + totalRemaining;
+      const loanCenterPlugin = {
+        id: 'loanCenterAndLabels',
+        afterDatasetsDraw(chart) {
+          if (!hasData || chartTotal <= 0) return;
+          const meta = chart.getDatasetMeta(0);
+          const ctx = chart.ctx;
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          // স্লাইসের ওপর % (খুব ছোট স্লাইসে লেখা হয় না — তার টাকা লেজেন্ডে আছে)
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 13px SolaimanLipi, sans-serif';
+          meta.data.forEach((arc, i) => {
+            const pct = (chartValues[i] / chartTotal) * 100;
+            if (pct < 6) return;
+            const pos = arc.tooltipPosition();
+            ctx.fillText(formatBanglaNumber(pct.toFixed(1)) + '%', pos.x, pos.y);
+          });
+
+          // মাঝখানে মোট লোন
+          const area = chart.chartArea;
+          const cx = (area.left + area.right) / 2;
+          const cy = (area.top + area.bottom) / 2;
+          ctx.fillStyle = textColor;
+          ctx.font = 'bold 13px SolaimanLipi, sans-serif';
+          ctx.fillText('মোট লোন', cx, cy - 11);
+          ctx.font = 'bold 15px SolaimanLipi, sans-serif';
+          ctx.fillText(formatBanglaMoney(chartTotal) + ' ৳', cx, cy + 10);
+          ctx.restore();
+        }
+      };
+
       loanChartInstance = new Chart(canvas.getContext('2d'), {
         type: 'doughnut',
         data: {
           labels: hasData ? ['পরিশোধ', 'অবশিষ্ট'] : ['কোনো ডাটা নেই'],
           datasets: [{
-            data: hasData ? [totalRepaid, totalRemaining] : [1],
-            backgroundColor: hasData ? ['#f44336', '#2196f3'] : ['#9ca3af'],
+            data: hasData ? [totalRepaidCapped, totalRemaining] : [1],
+            backgroundColor: hasData ? ['#10b981', '#ef4444'] : ['#9ca3af'],
             hoverOffset: hasData ? 10 : 0,
             borderWidth: 0
           }]
@@ -832,15 +917,40 @@ function lonefrom() {
                 label: ctx => `${ctx.label}: ${formatBanglaMoney(ctx.parsed)} ৳`
               }
             },
-            legend: { display: hasData, labels: { color: textColor } }
+            legend: {
+              display: hasData,
+              labels: {
+                color: textColor,
+                // 🔧 লেজেন্ডে প্রতিটির টাকাও দেখায়: "পরিশোধ: ২৫৭৯.০০ ৳"
+                // (ডোনাটের জন্য নিজেই বানানো — গ্লোবাল ডিফল্ট generateLabels dataset.label ধরে, যা না থাকায় "undefined" আসত)
+                generateLabels: (chart) => {
+                  const ds = chart.data.datasets[0] || {};
+                  const colors = Array.isArray(ds.backgroundColor) ? ds.backgroundColor : [];
+                  return (chart.data.labels || []).map((label, i) => ({
+                    text: (hasData && chartValues[i] !== undefined)
+                      ? `${label}: ${formatBanglaMoney(chartValues[i])} ৳`
+                      : String(label),
+                    fillStyle: colors[i],
+                    strokeStyle: colors[i],
+                    fontColor: textColor,
+                    lineWidth: 0,
+                    hidden: (typeof chart.getDataVisibility === 'function') ? !chart.getDataVisibility(i) : false,
+                    index: i
+                  }));
+                }
+              }
+            },
+            // 🔧 পেজে chartjs-plugin-datalabels থাকলে সেটা নিজে চালু হয়ে ইংরেজি সংখ্যা বসাতে পারে — তাই বন্ধ
+            datalabels: { display: false }
           }
-        }
+        },
+        plugins: [loanCenterPlugin]
       });
     }
 
 
     // --------------------------------------------
-    // 📌 ৫.১৪) লোন টেবিল ও সারসংক্ষেপ
+    // 📌 ৫.১৪) লোন টেবিল ও সারসংক্ষেপ (মোট সারিসহ)
     // --------------------------------------------
     function renderLoans() {
       if (!lastTransactionsSnapshot) return;
@@ -877,7 +987,7 @@ function lonefrom() {
           if (w) walletName = w.name;
         }
 
-        tr.innerHTML = `<td>${displayDate}</td><td>${escapeHtml(d.name)}</td><td>${escapeHtml(d.category)}</td><td>${escapeHtml(walletName)}</td><td>${formatBanglaMoney(d.amount || 0)} টাকা</td>`;
+        tr.innerHTML = `<td>${displayDate}</td><td>${escapeHtml(d.name)}</td><td>${escapeHtml(d.category)}</td><td>${escapeHtml(walletName)}</td><td>${formatBanglaMoney(d.amount || 0)} ৳</td>`;
         tbody.appendChild(tr);
       });
 
@@ -889,39 +999,43 @@ function lonefrom() {
         if (names.length === 0) {
           html += `<tr><td colspan="4" style="text-align:center;">কোনো লোন ডাটা নেই</td></tr>`;
         } else {
-          let sumTaken = 0, sumRepaid = 0, sumRemain = 0;
+          let sumTaken = 0, sumRepaidCapped = 0, sumRemain = 0;
           names.forEach(name => {
             const taken = summaryByPerson[name].taken || 0;
             const repaid = summaryByPerson[name].repaid || 0;
             const remain = Math.max(taken - repaid, 0);
             const overPaid = (repaid > taken) ? (repaid - taken) : 0;
-            sumTaken += taken; sumRepaid += repaid; sumRemain += remain;
+
+            // 🔧 মোটের জন্য পরিশোধ cap করা (≤ গ্রহণ) — চার্টের সাথে মিল ও গ্রহণ − পরিশোধ = অবশিষ্ট
+            sumTaken += taken;
+            sumRepaidCapped += Math.min(repaid, taken);
+            sumRemain += remain;
 
             const remainDisplay = remain > 0.004
-              ? `${formatBanglaMoney(remain)} টাকা`
+              ? `${formatBanglaMoney(remain)} ৳`
               : `<span style="color:#4caf50;font-weight:600;">✅ পরিশোধিত</span>`;
 
             html += `<tr>
               <td>${escapeHtml(name)}</td>
-              <td>${formatBanglaMoney(taken)} টাকা</td>
-              <td>${formatBanglaMoney(repaid)} টাকা${overPaid > 0.004 ? ` <small style="color:#f59e0b;">(+${formatBanglaMoney(overPaid)} বেশি)</small>` : ''}</td>
+              <td>${formatBanglaMoney(taken)} ৳</td>
+              <td>${formatBanglaMoney(repaid)} ৳${overPaid > 0.004 ? ` <small style="color:#f59e0b;">(+${formatBanglaMoney(overPaid)} বেশি)</small>` : ''}</td>
               <td>${remainDisplay}</td>
             </tr>`;
           });
 
-          // 🆕 মোট সারি
+          // মোট সারি
           html += `<tr style="font-weight:700; border-top:2px solid rgba(127,127,127,0.5);">
             <td>মোট</td>
-            <td>${formatBanglaMoney(sumTaken)} টাকা</td>
-            <td>${formatBanglaMoney(sumRepaid)} টাকা</td>
-            <td>${formatBanglaMoney(sumRemain)} টাকা</td>
+            <td>${formatBanglaMoney(sumTaken)} ৳</td>
+            <td>${formatBanglaMoney(sumRepaidCapped)} ৳</td>
+            <td>${formatBanglaMoney(sumRemain)} ৳</td>
           </tr>`;
         }
         html += '</tbody></table>';
         summaryDiv.innerHTML = html;
       }
 
-      // 🆕 ফর্মের নিচের সামারি কার্ড আপডেট (৫.১৩)
+      // লোন ডোনাট চার্ট আপডেট (৫.১৩)
       renderLoanOverview();
     }
 
@@ -1051,3 +1165,14 @@ function showFromTab(event, tabId) {
   if (target) target.style.display = "block";
   if (event && event.currentTarget) event.currentTarget.classList.add("active");
 }
+
+
+// ============================================
+// 📌 সেকশন ০৭: বাইরে খোলা নাম (window.lonefrom / window.showFromTab)
+// - main.js এর `typeof lonefrom === 'function'` এবং HTML এর onclick="showFromTab(...)" এগুলো window থেকে পায়
+// - এখানে IIFE বন্ধ হয় (সেকশন ০০ এ খোলা হয়েছিল)
+// ============================================
+window.lonefrom = lonefrom;
+window.showFromTab = showFromTab;
+
+})(); // ← IIFE শেষ
