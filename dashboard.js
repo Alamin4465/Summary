@@ -12,14 +12,14 @@
 //  ০৭. ওয়ালেট স্লাইডার লজিক
 //  ০৮. ট্রেন্ড/পার্সেন্টেজ UI
 //  ০৯. রেট → কালার
-//  ১০. সেভিংস গেজ (ApexCharts radialBar — অপরিবর্তিত)
-//  ১১. সামারি ডোনাট চার্ট (৩-কালার ৩৬০°) ← NEW
-//  ১২. 3-Layer Doughnut Category Chart
+//  ১০. সেভিংস গেজ (ApexCharts radialBar)
+//  ১১. সামারি ডোনাট চার্ট (৩-কালার ৩৬০° সরু + গ্লাস)
+//  ১২. 3-Layer Concentric Doughnut Category Chart
 //  ১৩. লোন সারসংক্ষেপ কার্ড
 //  ১৪. infoBox Plugin
 //  ১৫. লাইন চার্ট
 //  ১৬. স্লাইডার সেটআপ
-//  ১৭. নাম্বার ফরম্যাটিং
+//  ১৭. নাম্বার ফরম্যাটিং (✅ 2-decimal always — main.js formatTaka-র সাথে consistent)
 // ============================================
 
 
@@ -735,7 +735,7 @@ function loadDashboardSummary() {
           <div class="summary-icon-bg"><i class="fas fa-money-bill-wave"></i></div>
           <div class="card-info">
             <h3>মোট আয়</h3>
-            <p><span id="totalIncome">০</span> ৳</p>
+            <p><span id="totalIncome">০.০০</span> ৳</p>
             <div class="trend up"><i class="fas fa-caret-up"></i> <span id="trendIncome">0%</span></div>
           </div>
         </div>
@@ -746,7 +746,7 @@ function loadDashboardSummary() {
           <div class="summary-icon-bg"><i class="fas fa-wallet"></i></div>
           <div class="card-info">
             <h3>মোট ব্যয়</h3>
-            <p><span id="totalExpense">০</span> ৳</p>
+            <p><span id="totalExpense">০.০০</span> ৳</p>
             <div class="trend up"><i class="fas fa-caret-up"></i> <span id="trendExpense">0%</span></div>
           </div>
         </div>
@@ -868,8 +868,9 @@ function loadDashboardSummary() {
 
       const elIncome = document.getElementById("totalIncome");
       const elExpense = document.getElementById("totalExpense");
-      if (elIncome)  elIncome.textContent  = toBanglaNumber(totalIncome);
-      if (elExpense) elExpense.textContent = toBanglaNumber(totalExpense);
+      // ✅ 2 decimals — main.js formatTaka-র সাথে consistent
+      if (elIncome)  elIncome.textContent  = toBanglaNumberFixed(totalIncome);
+      if (elExpense) elExpense.textContent = toBanglaNumberFixed(totalExpense);
 
       calculateTotalPercentages(totalIncome, totalExpense, balance);
       updateTotalCardSavingBar(savingRate);
@@ -912,7 +913,7 @@ function loadWalletCards(db, uid) {
 
 function updateBalanceCard(total) {
   const el = document.getElementById("balance");
-  if (el) el.textContent = toBanglaNumber(total);
+  if (el) el.textContent = toBanglaNumberFixed(total);
 }
 
 function rerenderWalletCards() {
@@ -1024,7 +1025,7 @@ function buildWalletCardHtml(w, userName, index) {
         <div class="balance-label">বর্তমান ব্যালেন্স</div>
         <div class="balance-amount">
           <span class="currency">৳</span>
-          <span>${toBanglaNumber(bal)}</span>
+          <span>${toBanglaNumberFixed(bal)}</span>
         </div>
       </div>
       <div class="card-footer">
@@ -1058,7 +1059,7 @@ function buildTotalCardHtml(total, userName) {
           <div class="balance-label">সব ওয়ালেটের সমষ্টি</div>
           <div class="balance-amount">
             <span class="currency">৳</span>
-            <span>${toBanglaNumber(total)}</span>
+            <span>${toBanglaNumberFixed(total)}</span>
           </div>
         </div>
 
@@ -1093,7 +1094,7 @@ function buildTotalCardHtml(total, userName) {
 
 function _getSavingBarMeta(rate) {
   const r = Math.max(0, Math.min(100, Math.round(Number(rate) || 0)));
-  return { rate: r, color: getColor(r), num: toBanglaNumber(r) };
+  return { rate: r, color: getColor(r), num: toBanglaNumberFixed(r) };   // ✅ 2 decimals
 }
 
 function updateTotalCardSavingBar(rate) {
@@ -1205,6 +1206,7 @@ function updateTrendUI(elementId, trendValue, type) {
   const parent = el.parentElement;
   const icon = parent.querySelector('i');
   const sign = trendValue > 0 ? '+' : '';
+  // trend % (জীবনযাত্রার ratio) — integer-ই থাকল (১০০% মানে ১০০% — .০০ দেখানো অর্থহীন)
   el.textContent = sign + toBanglaNumber(trendValue) + '%';
 
   if (type === 'income') {
@@ -1236,7 +1238,7 @@ function getColor(rate) {
 
 
 // ============================================
-// 📌 সেকশন ১০: সেভিংস গেজ (ApexCharts radialBar — অপরিবর্তিত)
+// 📌 সেকশন ১০: সেভিংস গেজ (ApexCharts radialBar)
 // ============================================
 let savingTrendGaugeInstance = null;
 function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
@@ -1257,7 +1259,8 @@ function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
         track: { background: "rgba(255, 255, 255, 0.18)", startAngle: -135, endAngle: 135 },
         dataLabels: {
           name: { fontSize: "16px", color: "#ffffff", offsetY: 30 },
-          value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function () { return toBanglaNumber(currentSavings) + " ৳"; } }
+          // ✅ 2 decimals — main.js formatTaka-র সাথে consistent
+          value: { offsetY: -20, fontSize: "26px", color: "#ffffff", formatter: function () { return toBanglaNumberFixed(currentSavings) + " ৳"; } }
         }
       }
     },
@@ -1269,10 +1272,8 @@ function drawSavingTrendChart(currentSavings, totalSavingsRaw) {
 
 
 // ============================================
-// 📌 সেকশন ১১: সামারি ডোনাট চার্ট — ৩-কালার ৩৬০°  ← NEW
-// ✅ আয় (সবুজ) + ব্যয় (লাল) + অবশিষ্ট (নীল)
-// ✅ মাঝখানে মোট আয়
-// ✅ নিচে legend
+// 📌 সেকশন ১১: সামারি ডোনাট চার্ট — সরু + গাঢ় রঙ + গ্লাস ইফেক্ট
+// ✅ সব ৳ amount ও % → 2 decimal places (main.js formatTaka-র সাথে)
 // ============================================
 function drawSummaryChart(income, expense, balance) {
   const canvas = document.getElementById('summaryChart');
@@ -1291,30 +1292,18 @@ function drawSummaryChart(income, expense, balance) {
   const bal = Number(balance) || 0;
   const SUM = inc + exp + bal;
 
-  // ---- Empty state ----
   if (SUM <= 0) {
     window._summaryChartInstance = new Chart(ctx, {
       type: 'doughnut',
       data: {
         labels: ['কোনো ডাটা নেই'],
-        datasets: [{
-          data: [1],
-          backgroundColor: ['rgba(255,255,255,0.12)'],
-          borderWidth: 0
-        }]
+        datasets: [{ data: [1], backgroundColor: ['rgba(255,255,255,0.12)'], borderWidth: 0 }]
       },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '60%',
+        responsive: true, maintainAspectRatio: false, cutout: '76%',
         plugins: {
           legend: { display: false },
-          title: {
-            display: true,
-            text: 'কোনো ডাটা নেই',
-            color: '#ffffff',
-            font: { size: 14, family: 'SolaimanLipi, sans-serif' }
-          },
+          title: { display: true, text: 'কোনো ডাটা নেই', color: '#ffffff', font: { size: 14, family: 'SolaimanLipi, sans-serif' } },
           datalabels: { display: false }
         }
       },
@@ -1323,11 +1312,11 @@ function drawSummaryChart(income, expense, balance) {
     return;
   }
 
-  const COLORS = ['#4caf50', '#f44336', '#2196f3'];
+  // ✅ ৩টি গাঢ় solid রঙ (সবই dark)
+  const DARK_COLORS = ['#1b5e20', '#b71c1c', '#0d47a1'];
   const LABELS = ['আয়', 'ব্যয়', 'অবশিষ্ট'];
   const DATA = [inc, exp, bal];
 
-  // ---- Center text plugin ----
   const centerPlugin = {
     id: 'summaryCenter',
     afterDraw(chart) {
@@ -1337,29 +1326,30 @@ function drawSummaryChart(income, expense, balance) {
       const cx = (area.left + area.right) / 2;
       const cy = (area.top + area.bottom) / 2;
       const R = Math.min(area.right - area.left, area.bottom - area.top) / 2;
-      const holeR = R * 0.60;
+      const holeR = R * 0.76;
       if (holeR < 18) return;
 
       c.save();
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.shadowColor = 'rgba(0,0,0,0.45)';
-      c.shadowBlur = 8;
+      c.shadowColor = 'rgba(0,0,0,0.55)';
+      c.shadowBlur = 10;
       c.fillStyle = '#ffffff';
       const fontFamily = 'SolaimanLipi, sans-serif';
 
       const labelText = 'মোট আয়';
-      const valueText = '৳' + toBanglaNumber(inc);
+      // ✅ 2 decimals
+      const valueText = '৳' + toBanglaNumberFixed(inc);
 
-      let valueSize = Math.min(24, holeR * 0.42);
-      while (valueSize > 9) {
+      let valueSize = Math.min(28, holeR * 0.48);
+      while (valueSize > 10) {
         c.font = `800 ${valueSize}px ${fontFamily}`;
-        if (c.measureText(valueText).width <= holeR * 1.7) break;
+        if (c.measureText(valueText).width <= holeR * 1.85) break;
         valueSize -= 1;
       }
-      const labelSize = Math.max(9, Math.min(12, holeR * 0.22));
+      const labelSize = Math.max(10, Math.min(13, holeR * 0.24));
 
-      c.globalAlpha = 0.9;
+      c.globalAlpha = 0.92;
       c.font = `700 ${labelSize}px ${fontFamily}`;
       c.fillText(labelText, cx, cy - valueSize * 0.72);
 
@@ -1370,23 +1360,46 @@ function drawSummaryChart(income, expense, balance) {
     }
   };
 
-  // ---- Chart render — FULL CIRCLE 360° ----
+  const glassShinePlugin = {
+    id: 'glassShine',
+    afterDatasetsDraw(chart) {
+      const area = chart.chartArea;
+      if (!area) return;
+      const c = chart.ctx;
+      const cx = (area.left + area.right) / 2;
+      const cy = (area.top + area.bottom) / 2;
+      const R = Math.min(area.right - area.left, area.bottom - area.top) / 2;
+      const innerR = R * 0.76;
+      const midR = (innerR + R) / 2;
+      const thickness = R - innerR;
+
+      c.save();
+      c.beginPath();
+      c.arc(cx, cy, midR, -Math.PI * 0.72, -Math.PI * 0.28);
+      c.lineWidth = thickness * 0.55;
+      c.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+      c.lineCap = 'round';
+      c.stroke();
+      c.restore();
+    }
+  };
+
   window._summaryChartInstance = new Chart(ctx, {
     type: 'doughnut',
     data: {
       labels: LABELS,
       datasets: [{
         data: DATA,
-        backgroundColor: COLORS,
-        borderColor: '#ffffff',
-        borderWidth: 2,
-        hoverOffset: 6
+        backgroundColor: DARK_COLORS,
+        borderColor: 'rgba(255, 255, 255, 0.55)',
+        borderWidth: 1.5,
+        borderAlign: 'inner',
+        hoverOffset: 8,
+        hoverBorderColor: '#ffffff'
       }]
     },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '60%',
+      responsive: true, maintainAspectRatio: false, cutout: '76%',
       layout: { padding: { top: 6, bottom: 6, left: 6, right: 6 } },
       plugins: {
         legend: {
@@ -1394,24 +1407,19 @@ function drawSummaryChart(income, expense, balance) {
           labels: {
             color: '#ffffff',
             font: { size: 12, weight: 'bold', family: 'SolaimanLipi, sans-serif' },
-            padding: 12,
-            usePointStyle: true,
-            pointStyle: 'circle'
+            padding: 12, usePointStyle: true, pointStyle: 'circle'
           }
         },
         tooltip: {
           backgroundColor: 'rgba(0,0,0,0.85)',
-          titleColor: '#ffffff',
-          bodyColor: '#ffffff',
-          borderColor: 'rgba(255,255,255,0.2)',
-          borderWidth: 1,
-          padding: 10,
-          titleFont: { size: 13, weight: 'bold' },
-          bodyFont: { size: 12 },
+          titleColor: '#ffffff', bodyColor: '#ffffff',
+          borderColor: 'rgba(255,255,255,0.2)', borderWidth: 1, padding: 10,
+          titleFont: { size: 13, weight: 'bold' }, bodyFont: { size: 12 },
           callbacks: {
             label: (c) => {
               const pct = (c.raw / SUM) * 100;
-              return `${c.label}: ৳${toBanglaNumber(c.raw)} (${convertToBanglaNumber(pct.toFixed(1))}%)`;
+              // ✅ ৳ amount + % — দুটোই 2 decimals
+              return `${c.label}: ৳${toBanglaNumberFixed(c.raw)} (${toBanglaNumberFixed(pct)}%)`;
             }
           }
         },
@@ -1419,25 +1427,26 @@ function drawSummaryChart(income, expense, balance) {
           color: '#ffffff',
           textStrokeColor: 'rgba(0,0,0,0.75)',
           textStrokeWidth: 2.5,
-          font: { weight: 'bold', size: 12, family: 'SolaimanLipi, sans-serif' },
-          formatter: (v, c) => {
-            const pct = (v / SUM) * 100;
-            return `${c.chart.data.labels[c.dataIndex]}\n${convertToBanglaNumber(Math.round(pct))}%`;
-          },
-          display: (c) => (c.dataset.data[c.dataIndex] / SUM) >= 0.08
+          font: { weight: 'bold', size: 11, family: 'SolaimanLipi, sans-serif' },
+          // ✅ % 2 decimals
+          formatter: (v) => `${toBanglaNumberFixed((v / SUM) * 100)}%`,
+          display: (c) => (c.dataset.data[c.dataIndex] / SUM) >= 0.12
         }
       }
     },
-    plugins: [ChartDataLabels, centerPlugin]
+    plugins: [ChartDataLabels, centerPlugin, glassShinePlugin]
   });
 }
 
 
 // ============================================
 // 📌 সেকশন ১২: 3-Layer Concentric Doughnut Category Chart
+// ✅ সব ৳ amount ও % → 2 decimal places
 // ============================================
 const CATEGORY_CHART_CUTOUT = 0.50;
 
+// ✅ FIX: আগে Math.floor() থাকায় 63.30% → "৬৩.০০%" দেখাত (ভুল)।
+// এখন float রিটার্ন করি — toBanglaNumberFixed() নিজেই 2-decimal-এ round করবে।
 function _loanPercent(taken, repaid) {
   taken = Number(taken) || 0;
   repaid = Number(repaid) || 0;
@@ -1445,7 +1454,7 @@ function _loanPercent(taken, repaid) {
   if (repaid <= 0) return 0;
   if (repaid >= taken - 0.004) return 100;
   const raw = (repaid / taken) * 100;
-  return Math.min(99, Math.max(1, Math.floor(raw)));
+  return Math.min(100, Math.max(0, raw));
 }
 
 function drawCategoryChart(incomeData, expenseData) {
@@ -1582,7 +1591,8 @@ function drawCategoryChart(incomeData, expenseData) {
       if (holeR < 18) return;
 
       const labelText = 'মোট ব্যালেন্স';
-      const valueText = '৳' + toBanglaNumber(netBalance);
+      // ✅ 2 decimals
+      const valueText = '৳' + toBanglaNumberFixed(netBalance);
       const maxW = holeR * 1.7;
       const fontFamily = 'SolaimanLipi, sans-serif';
 
@@ -1665,13 +1675,15 @@ function drawCategoryChart(incomeData, expenseData) {
             label: (item) => {
               const v = Number(item.raw) || 0;
               const pct = slicePct(item.datasetIndex, item.dataIndex);
-              const isLoanRing = !!(rings[item.datasetIndex].pcts && rings[item.datasetIndex].pcts.length);
-              const pctText = isLoanRing ? toBanglaNumber(Math.round(pct)) : toBanglaNumber(pct.toFixed(1));
-              return `${item.label}: ৳${toBanglaNumber(v)} (${pctText}%)`;
+              // ✅ 2 decimals (loan ring-ও এখন uniform)
+              const pctText = toBanglaNumberFixed(pct);
+              return `${item.label}: ৳${toBanglaNumberFixed(v)} (${pctText}%)`;
             },
             afterLabel: (item) => {
               const isLoanRing = !!(rings[item.datasetIndex].pcts && rings[item.datasetIndex].pcts.length);
-              return (isLoanRing && loanTaken > 0) ? `মোট লোন গ্রহণ: ৳${toBanglaNumber(loanTaken)}` : '';
+              return (isLoanRing && loanTaken > 0)
+                ? `মোট লোন গ্রহণ: ৳${toBanglaNumberFixed(loanTaken)}`
+                : '';
             }
           }
         },
@@ -1686,7 +1698,8 @@ function drawCategoryChart(incomeData, expenseData) {
           textStrokeColor: 'rgba(0,0,0,0.7)',
           textStrokeWidth: 2,
           font: { weight: 'bold', size: 10 },
-          formatter: (value, c) => `${toBanglaNumber(Math.round(slicePct(c.datasetIndex, c.dataIndex)))}%`
+          // ✅ % 2 decimals
+          formatter: (value, c) => `${toBanglaNumberFixed(slicePct(c.datasetIndex, c.dataIndex))}%`
         }
       }
     },
@@ -1697,6 +1710,7 @@ function drawCategoryChart(incomeData, expenseData) {
 
 // ============================================
 // 📌 সেকশন ১৩: লোন সারসংক্ষেপ কার্ড
+// ✅ সব ৳ amount ও % → 2 decimal places
 // ============================================
 function renderLoanCard(totalTaken, totalRepaid) {
   const container = document.getElementById('loanCardContainer');
@@ -1718,7 +1732,8 @@ function renderLoanCard(totalTaken, totalRepaid) {
     headline = '✅ সব লোন পরিশোধ';
     subline = 'কোনো বাকি নেই';
   } else {
-    headline = '৳ ' + toBanglaNumber(remaining);
+    // ✅ 2 decimals
+    headline = '৳ ' + toBanglaNumberFixed(remaining);
     subline = 'বাকি আছে';
   }
 
@@ -1734,16 +1749,16 @@ function renderLoanCard(totalTaken, totalRepaid) {
       </div>
       <div class="loan-dash-progress">
         <div class="loan-dash-bar" style="background:${trackColor};"><div class="loan-dash-fill" style="width:${percent}%; background:${color}; border-right:${percent > 0 && percent < 100 ? '3px solid #fff' : 'none'};"></div></div>
-        <div class="loan-dash-percent" style="color:${color};">পরিশোধ হয়েছে ${toBanglaNumber(percent)}%</div>
+        <div class="loan-dash-percent" style="color:${color};">পরিশোধ হয়েছে ${toBanglaNumberFixed(percent)}%</div>
       </div>
       <div class="loan-dash-stats">
         <div class="loan-dash-stat">
           <span class="loan-dash-stat-label"><i class="fas fa-arrow-down"></i> লোন গ্রহণ</span>
-          <span class="loan-dash-stat-value">৳ ${toBanglaNumber(taken)}</span>
+          <span class="loan-dash-stat-value">৳ ${toBanglaNumberFixed(taken)}</span>
         </div>
         <div class="loan-dash-stat">
           <span class="loan-dash-stat-label"><i class="fas fa-arrow-up"></i> পরিশোধ</span>
-          <span class="loan-dash-stat-value">৳ ${toBanglaNumber(repaid)}</span>
+          <span class="loan-dash-stat-value">৳ ${toBanglaNumberFixed(repaid)}</span>
         </div>
       </div>
     </div>
@@ -1782,6 +1797,7 @@ const infoBoxPlugin = {
 
 // ============================================
 // 📌 সেকশন ১৫: লাইন চার্ট
+// ✅ সব ৳ amount → 2 decimal places
 // ============================================
 let lineChartInstance = null;
 let _lineChartDateData = null;
@@ -1969,7 +1985,8 @@ function _renderLineChart() {
               : '',
             label: (c) => {
               const val = Number(c.parsed.y) || 0;
-              return ` ${c.dataset.label}: ৳${toBanglaNumber(val)}`;
+              // ✅ 2 decimals
+              return ` ${c.dataset.label}: ৳${toBanglaNumberFixed(val)}`;
             },
             footer: (items) => {
               if (items.length < 2) return '';
@@ -1978,7 +1995,8 @@ function _renderLineChart() {
               if (inc === undefined || exp === undefined) return '';
               const net = inc - exp;
               const sign = net < 0 ? '−' : '';
-              return `অবশিষ্ট: ${sign}৳${toBanglaNumber(Math.abs(net))}`;
+              // ✅ 2 decimals
+              return `অবশিষ্ট: ${sign}৳${toBanglaNumberFixed(Math.abs(net))}`;
             }
           }
         },
@@ -2015,8 +2033,8 @@ function _renderLineChart() {
             padding: 4,
             callback: function (value) {
               const num = Number(value) || 0;
-              if (Math.abs(num) >= 1000) return '৳' + (Math.abs(num) / 1000).toFixed(1) + 'k';
-              return '৳' + Math.abs(num);
+              // ✅ 2 decimals in Bangla — no comma (main.js formatTaka-র মতো)
+              return '৳' + toBanglaNumberFixed(Math.abs(num));
             }
           },
           grid: { color: 'rgba(255, 255, 255, 0.20)' }
@@ -2032,6 +2050,7 @@ function _renderLineChart() {
 
 // ============================================
 // 📌 সেকশন ১৬: স্লাইডার সেটআপ
+// ✅ InfoBox lines → 2 decimal places
 // ============================================
 function parseDateSafe(dateStr) {
   if (!dateStr) return new Date(0);
@@ -2064,9 +2083,10 @@ function setupSlider(dateData, sortedDates) {
     lineChartInstance.$info = {
       index, lines: [
         { text: `তারিখ: ${convertToBanglaNumber(date)}`, color: '#ffffff' },
-        { text: `আয়: ৳${convertToBanglaNumber(income)}`, color: '#22c55e' },
-        { text: `ব্যয়: ৳${convertToBanglaNumber(expense)}`, color: '#ef4444' },
-        { text: `অবশিষ্ট: ৳${convertToBanglaNumber(income - expense)}`, color: '#3b82f6' }
+        // ✅ 2 decimals — আগে convertToBanglaNumber-এ bug ছিল (comma/decimal আসত না)
+        { text: `আয়: ৳${toBanglaNumberFixed(income)}`, color: '#22c55e' },
+        { text: `ব্যয়: ৳${toBanglaNumberFixed(expense)}`, color: '#ef4444' },
+        { text: `অবশিষ্ট: ৳${toBanglaNumberFixed(income - expense)}`, color: '#3b82f6' }
       ]
     };
     lineChartInstance.update('none');
@@ -2078,6 +2098,21 @@ function setupSlider(dateData, sortedDates) {
 // ============================================
 // 📌 সেকশন ১৭: নাম্বার ফরম্যাটিং
 // ============================================
+
+// ✅ main.js-এর formatTaka() এর সাথে হুবহু একই লজিক
+//   - 2 decimal places always (x.00)
+//   - no comma grouping
+//   - Bangla digits
+//   - -0 → 0
+function toBanglaNumberFixed(number) {
+  let n = Number(number);
+  if (!Number.isFinite(n)) n = 0;
+  n = Math.round(n * 100) / 100;
+  if (Object.is(n, -0)) n = 0;
+  return convertToBanglaNumber(n.toFixed(2));
+}
+
+// পুরনো helper — count (যেমন "৩ টি") ও integer trend % এর জন্য (comma সহ, trailing zero ছাড়া)
 function toBanglaNumber(number) {
   if (typeof number !== "number") number = parseFloat(number);
   if (!Number.isFinite(number)) number = 0;
