@@ -1,15 +1,30 @@
 // ============================================
-// main.js — সম্পূর্ণ (Fixed Timestamp + Settings Buttons + Savings Plan Days)
-// 🆕 সেটিংসে ২টি মূল বাটন: [ক্যাটাগরি / ওয়ালেট] ও [সঞ্চয় প্ল্যান]
-//    — শুরুতে কোনো অংশ খোলা থাকে না; বাটনে ক্লিক করলে খোলে, আবার ক্লিকে বন্ধ হয়
-// 🆕 সঞ্চয় প্ল্যানের দিন ইনপুট (যেমন ৮০/১০০) — নিচে ১…N দিনের গ্রিড, ট্যাপ করে টিক (Firestore-এ সেভ, রিফ্রেশেও থাকে)
-// 🆕 প্ল্যানের দিন পূর্ণ হলে ওয়ালেট ট্রান্সফার অপশন আসে (আগে ১০০ ফিক্সড ছিল)
+// main.js — সম্পূর্ণ (Fixed Version + Final Polish)
+//
+// 🆕 নতুন ফিচার:
+//  ✅ সেটিংসে ২টি মূল বাটন: [ক্যাটাগরি / ওয়ালেট] ও [সঞ্চয় প্ল্যান]
+//     (শুরুতে কোনো অংশ খোলা থাকে না; ক্লিকে খোলে, আবার ক্লিকে বন্ধ)
+//  ✅ সঞ্চয় প্ল্যানের দিন ইনপুট (যেমন ৮০/১০০) + ১…N দিনের গ্রিড, ট্যাপ করে টিক (Firestore-এ সেভ)
+//  ✅ প্ল্যানের দিন পূর্ণ হলে ওয়ালেট ট্রান্সফার অপশন (আগে ১০০ ফিক্সড ছিল)
+//
+// 🛡️ ফিক্স (সেকশন অনুযায়ী):
+//  সেকশন ০১: expenseAlertInterval ও গ্রিড debounce ভ্যারিয়েবল
+//  সেকশন ০২: setInterval leak — পুরনো interval clear + সবসময় ফ্রেশ uid + ট্যাব হিডেনে স্কিপ; লগআউটে state রিসেট
+//  সেকশন ০৩: সেকশনের নাম escapeHtml (XSS)
+//  সেকশন ০৫: setCategoryType — রঙ inline style দিয়ে, .active শুধু অবস্থা চিহ্ন
+//  সেকশন ০৬: নাম escape (XSS), এডিটে ডুপ্লিকেট চেক, ডিলিটে সারাংশ সহ সতর্কতা (লেনদেন/ওয়ালেট অক্ষুণ্ণ),
+//            বাটন disable, null-check
+//  সেকশন ০৭: নাম/অ্যাকাউন্ট escape, ব্যালেন্স ২ দশমিকে, ডিলিটে ব্যালেন্স সতর্কতা,
+//            এডিটে ডুপ্লিকেট চেক ও Cancel করলে পুরো এডিট বাতিল
+//  সেকশন ০৮: গ্রিড debounce (২৫০ms); প্ল্যান কমালে প্ল্যানের বাইরের টিক বাদ
+//  সেকশন ০৯: ট্রান্সফারের সময় ফ্রেশ ব্যালেন্স পড়া; ✅ { once: true } সরানো — ব্যর্থ হলে বাটন আবার কাজ করে
+//  সেকশন ১১: escapeHtml, টাকা ২ দশমিকে দেখানোর হেল্পার formatTaka()
 // ============================================
 //
 // সূচিপত্র:
 //  সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
 //  সেকশন ০২: AUTH CHECK & INITIALIZATION
-//  সেকশন ০৩: SECTION ACTIVATION (সাইডবার/সেকশন সুইচ)
+//  সেকশন ০৩: SECTION ACTIVATION
 //  সেকশন ০৪: 🔧 SETTINGS PAGE (Button Based)
 //     ৪.১  loadSettingsPage()      — ২টি মূল বাটন + ম্যানেজ অংশ + সঞ্চয় প্ল্যান অংশের HTML
 //     ৪.২  showSettingsMain()      — 🆕 মূল ২টি বাটনের সুইচার (ক্লিকে খোলে/বন্ধ)
@@ -24,9 +39,10 @@
 //     ৮.৪  loadSavingsPlanPanel()  — প্ল্যান ও টিক লোড, সম্পন্ন/বাকি দিন দেখানো
 //     ৮.৫  saveSavingsPlan()       — দিন সংরক্ষণ (savingsPlanDays)
 //  সেকশন ০৯: 🔧 SAVINGS SETTINGS (সাইডবার সঞ্চয় স্ট্যাটাস, ট্রান্সফার মাইলফলক প্ল্যানের দিন অনুযায়ী)
-//  সেকশন ১০: 🆕 SMART DAILY EXPENSE ALERT (গত ৭ দিনের অপ্রয়োজনীয় খরচের গড় তুলনা)
+//  সেকশন ১০: SMART DAILY EXPENSE ALERT (গত ৭ দিনের অপ্রয়োজনীয় খরচের গড় তুলনা)
 //  সেকশন ১১: UTILITY FUNCTIONS
 // ============================================
+
 
 // ============================================
 // 📌 সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
@@ -34,14 +50,24 @@
 let currentUser = null;
 let currentManageType = 'income';
 let savingsSettingsLoadedFor = null;
+let expenseAlertInterval = null;    // interval track (leak রোধ)
+let _savingsGridDebounce = null;    // গ্রিড রেন্ডার debounce টাইমার
 window.currentCategoryList = [];
 window.currentWalletList = [];
+
 
 // ============================================
 // 📌 সেকশন ০২: AUTH CHECK & INITIALIZATION
 // ============================================
 firebase.auth().onAuthStateChanged(user => {
+  // লগআউট → সব interval ও state পরিষ্কার
   if (!user) {
+    if (expenseAlertInterval) {
+      clearInterval(expenseAlertInterval);
+      expenseAlertInterval = null;
+    }
+    savingsSettingsLoadedFor = null;
+    currentUser = null;
     window.location.href = "login.html";
     return;
   }
@@ -62,12 +88,19 @@ firebase.auth().onAuthStateChanged(user => {
 
   showUserName(user);
   loadSavingsSettings(user.uid);
-  
-  // 🆕 দৈনিক অপ্রয়োজনীয় খরচের গড় সতর্কবার্তা চেক
+
+  // পুরনো interval clear করে নতুন সেট (duplicate হয় না)
+  if (expenseAlertInterval) {
+    clearInterval(expenseAlertInterval);
+    expenseAlertInterval = null;
+  }
   checkMonthlyExpenseAlert(user.uid);
-  setInterval(() => {
-    checkMonthlyExpenseAlert(user.uid);
-  }, 60000); // প্রতি ১ মিনিটে চেক করবে
+  expenseAlertInterval = setInterval(() => {
+    // সবসময় বর্তমান ইউজারের uid; ট্যাব হিডেন থাকলে query নয়
+    if (currentUser && !document.hidden) {
+      checkMonthlyExpenseAlert(currentUser.uid);
+    }
+  }, 60000);
 });
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -103,6 +136,7 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 
+
 // ============================================
 // 📌 সেকশন ০৩: SECTION ACTIVATION
 // ============================================
@@ -112,7 +146,7 @@ function activate(button, sectionName) {
 
   const content = document.getElementById('content');
   if (!content) return;
-  content.innerHTML = `<h2 class="titel">${sectionName}</h2><p>লোড হচ্ছে...</p>`;
+  content.innerHTML = `<h2 class="titel">${escapeHtml(sectionName)}</h2><p>লোড হচ্ছে...</p>`;
 
   switch (sectionName) {
     case 'প্রোফাইল তথ্য':
@@ -134,14 +168,18 @@ function activate(button, sectionName) {
       loadSettingsPage();
       break;
     default:
-      content.innerHTML = `<h2 class="titel">${sectionName}</h2><p>এই অংশটি এখনো তৈরি হয়নি।</p>`;
+      content.innerHTML = `<h2 class="titel">${escapeHtml(sectionName)}</h2><p>এই অংশটি এখনো তৈরি হয়নি।</p>`;
   }
 }
 
+
 // ============================================
-// 📌 সেকশন ০৪: 🔧 SETTINGS PAGE (Button Based)  [৪.১ loadSettingsPage]
-// মূল বাটন ২টি: [ক্যাটাগরি / ওয়ালেট] ও [সঞ্চয় প্ল্যান]
+// 📌 সেকশন ০৪: 🔧 SETTINGS PAGE (Button Based)
 // ============================================
+
+// --------------------------------------------
+// 📌 ৪.১) loadSettingsPage — ২টি মূল বাটন + দুই অংশের HTML
+// --------------------------------------------
 function loadSettingsPage() {
   const content = document.getElementById('content');
   if (!content) return;
@@ -151,7 +189,7 @@ function loadSettingsPage() {
 
     <div class="settings-section">
 
-      <!-- 🆕 মূল ২টি বাটন -->
+      <!-- মূল ২টি বাটন -->
       <div class="manage-tabs">
         <button class="manage-tab-btn" id="main-btn-manage" onclick="showSettingsMain('manage')">
           <i class="fas fa-sliders-h"></i> ক্যাটাগরি / ওয়ালেট
@@ -161,7 +199,7 @@ function loadSettingsPage() {
         </button>
       </div>
 
-      <!-- ১ম বাটনের অংশ: ক্যাটাগরি / ওয়ালেট ম্যানেজ (আগের মতোই) -->
+      <!-- ১ম বাটনের অংশ: ক্যাটাগরি / ওয়ালেট ম্যানেজ -->
       <div id="settings-manage-panel" style="display: none;">
         <div class="settings-title">
           <i class="fas fa-cog"></i> সেটিংস ম্যানেজমেন্ট
@@ -201,7 +239,7 @@ function loadSettingsPage() {
         </div>
       </div>
 
-      <!-- 🆕 ২য় বাটনের অংশ: সঞ্চয় প্ল্যান -->
+      <!-- ২য় বাটনের অংশ: সঞ্চয় প্ল্যান -->
       <div id="settings-savings-panel" style="display: none;">
         <div class="settings-title">
           <i class="fas fa-piggy-bank"></i> সঞ্চয় প্ল্যান
@@ -214,7 +252,6 @@ function loadSettingsPage() {
 
         <div id="savingsPlanInfo" style="margin-top: 12px; text-align: center; line-height: 1.7;"></div>
 
-        <!-- 🆕 দিনের গ্রিড: ১ থেকে প্ল্যানের দিন পর্যন্ত, ট্যাপ করলে টিক -->
         <div id="savingsTickInfo" style="margin-top: 14px; text-align: center; font-weight: 600;"></div>
         <div id="savingsDayGrid" style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:8px;"></div>
       </div>
@@ -223,7 +260,7 @@ function loadSettingsPage() {
     </div>
   `;
 
-  showSettingsMain('none');  // শুরুতে কোনো অংশই খোলা থাকে না
+  showSettingsMain('none');
   showSettingsTab('none');
   loadCategoriesToSelect();
   loadWalletsToSelect();
@@ -231,6 +268,7 @@ function loadSettingsPage() {
 
 // --------------------------------------------
 // 📌 ৪.২) 🆕 মূল ২টি বাটনের সুইচার
+// ক্লিকে খোলে; খোলা অবস্থায় আবার ক্লিকে বন্ধ; 'none' হলে দুটোই বন্ধ
 // --------------------------------------------
 window.showSettingsMain = function(which) {
   const manageBtn = document.getElementById('main-btn-manage');
@@ -239,7 +277,6 @@ window.showSettingsMain = function(which) {
   const savingsPanel = document.getElementById('settings-savings-panel');
   if (!manageBtn || !savingsBtn || !managePanel || !savingsPanel) return;
 
-  // 🔧 বাটনে ক্লিক করলে ওই অংশ খোলে; খোলা অবস্থায় আবার ক্লিক করলে বন্ধ হয়; 'none' হলে দুটোই বন্ধ
   const showManage = (which === 'manage') && managePanel.style.display !== 'block';
   const showSavings = (which === 'savings') && savingsPanel.style.display !== 'block';
 
@@ -263,7 +300,6 @@ window.showSettingsTab = function(type) {
   const walArea = document.getElementById('manage-wallet-area');
   if (!catBtn || !walBtn || !catArea || !walArea) return;
 
-  // 🔧 বাটনে ক্লিক করলে ওই অংশ খোলে; খোলা অবস্থায় আবার ক্লিক করলে বন্ধ হয়; 'none' হলে দুটোই বন্ধ
   const showCat = (type === 'category') && catArea.style.display !== 'block';
   const showWal = (type === 'wallet') && walArea.style.display !== 'block';
 
@@ -273,17 +309,26 @@ window.showSettingsTab = function(type) {
   walArea.style.display = showWal ? 'block' : 'none';
 };
 
+
 // ============================================
 // 📌 সেকশন ০৫: TAB & TYPE SWITCHER
 // ============================================
 window.setCategoryType = function (type) {
   currentManageType = type;
+
+  // .active ক্লাস = শুধু অবস্থা চিহ্ন
+  document.getElementById('btn-cat-income')?.classList.toggle('active', type === 'income');
+  document.getElementById('btn-cat-expense')?.classList.toggle('active', type === 'expense');
+
+  // রঙ inline style দিয়ে (আয় = সবুজ, ব্যয় = লাল) — inline style-ই চূড়ান্ত রঙ ঠিক করে
   const btnIncome = document.getElementById('btn-cat-income');
   const btnExpense = document.getElementById('btn-cat-expense');
   if (btnIncome) btnIncome.style.background = (type === 'income') ? '#4caf50' : 'rgba(255,255,255,0.1)';
   if (btnExpense) btnExpense.style.background = (type === 'expense') ? '#ef4444' : 'rgba(255,255,255,0.1)';
+
   loadCategoriesToSelect();
 };
+
 
 // ============================================
 // 📌 সেকশন ০৬: CATEGORY FUNCTIONS (Add, Edit, Delete)
@@ -313,11 +358,12 @@ async function loadCategoriesToSelect() {
     window.currentCategoryList.forEach(cat => {
       const div = document.createElement('div');
       div.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px;";
+      // escapeHtml — XSS protection
       div.innerHTML = `
-        <span style="color: white; font-size: 16px;">${cat.name}</span>
+        <span style="color: white; font-size: 16px;">${escapeHtml(cat.name)}</span>
         <div style="display: flex; gap: 8px;">
-          <button onclick="editCategory('${cat.id}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
-          <button onclick="deleteCategory('${cat.id}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
+          <button onclick="editCategory('${escapeHtml(cat.id)}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
+          <button onclick="deleteCategory('${escapeHtml(cat.id)}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
         </div>
       `;
       container.appendChild(div);
@@ -332,9 +378,12 @@ async function addNewCategory() {
   if (!currentUser) return;
   const input = document.getElementById('newCategoryInput');
   const statusEl = document.getElementById('statusMsg');
+  const addBtn = document.getElementById('addCategoryBtn');
+  if (!input) return;
   const name = input.value.trim();
   if (!name) return alert('ক্যাটাগরির নাম দিন!');
 
+  if (addBtn) addBtn.disabled = true;
   try {
     const existing = await firebase.firestore()
       .collection("users").doc(currentUser.uid)
@@ -344,54 +393,136 @@ async function addNewCategory() {
       .get();
 
     if (!existing.empty) {
-      statusEl.textContent = '⚠️ এই নামে ক্যাটাগরি আছে!';
-      statusEl.style.color = '#f59e0b';
+      if (statusEl) {
+        statusEl.textContent = '⚠️ এই নামে ক্যাটাগরি আছে!';
+        statusEl.style.color = '#f59e0b';
+      }
       return;
     }
 
     await firebase.firestore()
       .collection("users").doc(currentUser.uid)
       .collection("categories")
-      .add({ 
-        name: name, 
-        type: currentManageType, 
-        createdAt: new Date().toISOString() // ✅
+      .add({
+        name: name,
+        type: currentManageType,
+        createdAt: new Date().toISOString(),
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
       });
 
     input.value = '';
-    statusEl.textContent = '✅ ক্যাটাগরি যোগ হয়েছে।';
-    statusEl.style.color = '#10b981';
+    if (statusEl) {
+      statusEl.textContent = '✅ ক্যাটাগরি যোগ হয়েছে।';
+      statusEl.style.color = '#10b981';
+      setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3000);
+    }
     loadCategoriesToSelect();
   } catch (err) {
+    console.error(err);
     alert('সমস্যা হয়েছে!');
+  } finally {
+    if (addBtn) addBtn.disabled = false;
   }
 }
 
 async function editCategory(id) {
   const cat = window.currentCategoryList.find(c => c.id === id);
   if (!cat) return;
+
   const newName = prompt('নতুন নাম লিখুন:', cat.name);
-  if (!newName || newName.trim() === '' || newName.trim() === cat.name) return;
-  
+  if (newName === null || newName.trim() === '' || newName.trim() === cat.name) return;
+
+  // ডুপ্লিকেট নাম চেক
+  const trimmed = newName.trim();
+  const duplicate = window.currentCategoryList.some(c =>
+    c.id !== id && c.name && c.name.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (duplicate) {
+    alert('এই নামে অন্য ক্যাটাগরি আছে!');
+    return;
+  }
+
   try {
     await firebase.firestore().collection("users").doc(currentUser.uid)
-      .collection("categories").doc(id).update({ name: newName.trim() });
+      .collection("categories").doc(id).update({ name: trimmed });
     loadCategoriesToSelect();
   } catch (err) {
+    console.error(err);
     alert('এডিট করতে সমস্যা হয়েছে!');
   }
 }
 
+// ক্যাটাগরি ডিলিট — শুধু ক্যাটাগরি ডকুমেন্ট মুছে; লেনদেন ও ওয়ালেট ব্যালেন্স অক্ষুণ্ণ
 async function deleteCategory(id) {
-  if (!confirm('আপনি কি নিশ্চিতভাবে এই ক্যাটাগরিটি ডিলিট করতে চান?')) return;
+  const cat = window.currentCategoryList.find(c => c.id === id);
+  if (!cat) return;
+  if (!currentUser) return;
+
   try {
+    // ১) এই ক্যাটাগরিতে লেনদেন কতগুলো (সারাংশের জন্য সর্বোচ্চ ২০০টি পড়ি — Firestore read কম)
+    const SUMMARY_LIMIT = 200;
+    const txSnap = await firebase.firestore()
+      .collection("users").doc(currentUser.uid)
+      .collection("transactions")
+      .where("category", "==", cat.name)
+      .limit(SUMMARY_LIMIT)
+      .get();
+
+    const txCount = txSnap.size;
+    let detailText = '';
+
+    if (txCount > 0) {
+      let incomeSum = 0;
+      let expenseSum = 0;
+      const walletIds = new Set();
+
+      txSnap.forEach(doc => {
+        const d = doc.data();
+        const amt = Number(d.amount) || 0;
+        if (d.type === 'income') incomeSum += amt;
+        else if (d.type === 'expense') expenseSum += amt;
+        if (d.walletId) walletIds.add(d.walletId);
+      });
+
+      const countLabel = convertToBanglaNumber(txCount) + (txCount >= SUMMARY_LIMIT ? '+' : '');
+
+      detailText =
+        `\n\n📊 এই ক্যাটাগরিতে:\n` +
+        `• মোট ${countLabel} টি লেনদেন\n` +
+        `• আয়: ৳${formatTaka(incomeSum)}\n` +
+        `• ব্যয়: ৳${formatTaka(expenseSum)}\n` +
+        `• ${convertToBanglaNumber(walletIds.size)} টি ওয়ালেটে এই ক্যাটাগরির লেনদেন আছে\n\n` +
+        `⚠️ ক্যাটাগরি ডিলিট করলে:\n` +
+        `• ✅ সমস্ত লেনদেন অক্ষুণ্ণ থাকবে (পুরনো ক্যাটাগরি নামেই)\n` +
+        `• ✅ ওয়ালেট ব্যালেন্স অপরিবর্তিত থাকবে\n` +
+        `• ❌ নতুন লেনদেনে এই ক্যাটাগরি আর দেখাবে না\n\n` +
+        `আপনি কি সত্যিই ডিলিট করতে চান?`;
+    } else {
+      detailText = `\n\nএই ক্যাটাগরিতে কোনো লেনদেন নেই। ডিলিট করবেন?`;
+    }
+
+    if (!confirm(`"${cat.name}" ক্যাটাগরি ডিলিট?${detailText}`)) return;
+
+    // ২) শুধু ক্যাটাগরি ডকুমেন্ট ডিলিট (transactions / wallets স্পর্শ করা হয় না)
     await firebase.firestore().collection("users").doc(currentUser.uid)
       .collection("categories").doc(id).delete();
+
+    // ৩) সফল বার্তা
+    const statusEl = document.getElementById('statusMsg');
+    if (statusEl) {
+      statusEl.textContent =
+        `✅ "${cat.name}" ক্যাটাগরি ডিলিট হয়েছে। লেনদেন ও ওয়ালেট ব্যালেন্স অক্ষুণ্ণ আছে।`;
+      statusEl.style.color = '#10b981';
+      setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+    }
+
     loadCategoriesToSelect();
   } catch (err) {
+    console.error('Delete category error:', err);
     alert('ডিলিট করতে সমস্যা হয়েছে!');
   }
 }
+
 
 // ============================================
 // 📌 সেকশন ০৭: WALLET FUNCTIONS (Add, Edit, Delete)
@@ -420,15 +551,19 @@ async function loadWalletsToSelect() {
     window.currentWalletList.forEach(wallet => {
       const div = document.createElement('div');
       div.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px;";
-      const accText = wallet.accountNo ? `অ্যাকাউন্ট: ${wallet.accountNo}` : 'অ্যাকাউন্ট নম্বর নেই';
+      const accText = wallet.accountNo
+        ? `অ্যাকাউন্ট: ${escapeHtml(wallet.accountNo)}`
+        : 'অ্যাকাউন্ট নম্বর নেই';
+      // escapeHtml + ব্যালেন্স দশমিকের পর ২ ডিজিট
       div.innerHTML = `
         <div style="display: flex; flex-direction: column; color: white;">
-          <span style="font-size: 16px; font-weight: bold;">${wallet.name}</span>
+          <span style="font-size: 16px; font-weight: bold;">${escapeHtml(wallet.name)}</span>
           <span style="font-size: 12px; color: #ccc;">${accText}</span>
+          <span style="font-size: 12px; color: #fbbf24;">ব্যালেন্স: ৳${formatTaka(wallet.balance)}</span>
         </div>
         <div style="display: flex; gap: 8px;">
-          <button onclick="editWallet('${wallet.id}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
-          <button onclick="deleteWallet('${wallet.id}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
+          <button onclick="editWallet('${escapeHtml(wallet.id)}')" style="background: #f59e0b; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-edit"></i></button>
+          <button onclick="deleteWallet('${escapeHtml(wallet.id)}')" style="background: #ef4444; border: none; color: white; padding: 6px 10px; border-radius: 5px; cursor: pointer;"><i class="fas fa-trash"></i></button>
         </div>
       `;
       container.appendChild(div);
@@ -444,11 +579,14 @@ async function addNewWallet() {
   const nameInput = document.getElementById('newWalletInput');
   const accInput = document.getElementById('newWalletAccountInput');
   const statusEl = document.getElementById('statusMsg');
+  const addBtn = document.getElementById('addWalletBtn');
+  if (!nameInput || !accInput) return;
   const name = nameInput.value.trim();
   const accountNo = accInput.value.trim();
 
   if (!name) return alert('ওয়ালেটের নাম দিন!');
 
+  if (addBtn) addBtn.disabled = true;
   try {
     const existing = await firebase.firestore()
       .collection("users").doc(currentUser.uid)
@@ -457,75 +595,121 @@ async function addNewWallet() {
       .get();
 
     if (!existing.empty) {
-      statusEl.textContent = '⚠️ এই নামে ওয়ালেট আছে!';
-      statusEl.style.color = '#f59e0b';
+      if (statusEl) {
+        statusEl.textContent = '⚠️ এই নামে ওয়ালেট আছে!';
+        statusEl.style.color = '#f59e0b';
+      }
       return;
     }
 
     await firebase.firestore().collection("users").doc(currentUser.uid)
       .collection("wallets")
-      .add({ 
-        name: name, 
-        accountNo: accountNo, 
-        balance: 0, 
-        createdAt: new Date().toISOString() // ✅
+      .add({
+        name: name,
+        accountNo: accountNo,
+        balance: 0,
+        createdAt: new Date().toISOString(),
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
       });
 
     nameInput.value = '';
     accInput.value = '';
-    statusEl.textContent = '✅ ওয়ালেট যোগ হয়েছে।';
-    statusEl.style.color = '#10b981';
+    if (statusEl) {
+      statusEl.textContent = '✅ ওয়ালেট যোগ হয়েছে।';
+      statusEl.style.color = '#10b981';
+      setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3000);
+    }
     loadWalletsToSelect();
   } catch (err) {
+    console.error(err);
     alert('সমস্যা হয়েছে!');
+  } finally {
+    if (addBtn) addBtn.disabled = false;
   }
 }
 
+// editWallet — দুটো prompt; যেকোনো একটিতে Cancel করলে পুরো এডিট বাতিল (কিছুই সেভ হয় না)
 async function editWallet(id) {
   const wallet = window.currentWalletList.find(w => w.id === id);
   if (!wallet) return;
-  
+
   const newName = prompt('ওয়ালেটের নতুন নাম লিখুন:', wallet.name);
-  if (newName === null || newName.trim() === '') return;
-  
+  if (newName === null) return;
+  if (newName.trim() === '') {
+    alert('নাম খালি রাখা যাবে না!');
+    return;
+  }
+
+  // ডুপ্লিকেট নাম চেক (নিজেকে বাদ দিয়ে)
+  const trimmed = newName.trim();
+  const duplicate = window.currentWalletList.some(w =>
+    w.id !== id && w.name && w.name.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (duplicate) {
+    alert('এই নামে অন্য ওয়ালেট আছে!');
+    return;
+  }
+
   const newAcc = prompt('নতুন অ্যাকাউন্ট নম্বর লিখুন:', wallet.accountNo || '');
   if (newAcc === null) return;
 
   try {
     await firebase.firestore().collection("users").doc(currentUser.uid)
-      .collection("wallets").doc(id).update({ name: newName.trim(), accountNo: newAcc.trim() });
+      .collection("wallets").doc(id).update({
+        name: trimmed,
+        accountNo: newAcc.trim()
+      });
     loadWalletsToSelect();
   } catch (err) {
+    console.error(err);
     alert('এডিট করতে সমস্যা হয়েছে!');
   }
 }
 
+// deleteWallet — ব্যালেন্স থাকলে আলাদা সতর্কতা
 async function deleteWallet(id) {
-  if (!confirm('আপনি কি নিশ্চিতভাবে এই ওয়ালেটটি ডিলিট করতে চান?')) return;
+  const wallet = window.currentWalletList.find(w => w.id === id);
+  if (!wallet) return;
+
+  const bal = Number(wallet.balance) || 0;
+
+  if (bal > 0.004) {
+    const ok = confirm(
+      `"${wallet.name}" ওয়ালেটে এখন ৳${formatTaka(bal)} ব্যালেন্স আছে!\n\n` +
+      `⚠️ ডিলিট করলে:\n` +
+      `• ওয়ালেটের বর্তমান ব্যালেন্স হারিয়ে যাবে\n` +
+      `• পুরনো লেনদেনে ওয়ালেটের নামের জায়গায় "—" দেখাবে\n\n` +
+      `আপনি কি সত্যিই ডিলিট করতে চান?`
+    );
+    if (!ok) return;
+  } else {
+    if (!confirm(`"${wallet.name}" ওয়ালেট ডিলিট করবেন?`)) return;
+  }
+
   try {
     await firebase.firestore().collection("users").doc(currentUser.uid)
       .collection("wallets").doc(id).delete();
     loadWalletsToSelect();
   } catch (err) {
+    console.error(err);
     alert('ডিলিট করতে সমস্যা হয়েছে!');
   }
 }
 
+
 // ============================================
 // 📌 সেকশন ০৮: 🆕 SAVINGS PLAN SETTINGS (সঞ্চয় প্ল্যানের দিন)
-// - users/{uid}.savingsPlanDays এ সংরক্ষিত (না থাকলে ডিফল্ট ১০০)
-// - সঞ্চয়ের দিন গণনা হয় "সঞ্চয়" ক্যাটাগরির ইউনিক তারিখ দিয়ে
+// - users/{uid}.savingsPlanDays (না থাকলে ডিফল্ট ১০০)
+// - users/{uid}.savingsPlanTicks (হাতে দেওয়া টিকের দিন-নম্বর অ্যারে)
 // ============================================
 const DEFAULT_SAVINGS_PLAN_DAYS = 100;
+let savingsTicks = new Set();
 
 // 📌 ৮.১) প্ল্যানের দিন (না থাকলে ডিফল্ট ১০০)
 function getSavingsPlanDays(userData) {
   const n = Math.floor(Number(userData && userData.savingsPlanDays));
   return (Number.isFinite(n) && n > 0) ? n : DEFAULT_SAVINGS_PLAN_DAYS;
 }
-
-// 🆕 হাতে টিক দেওয়া দিনগুলো (users/{uid}.savingsPlanTicks অ্যারে)
-let savingsTicks = new Set();
 
 // 📌 ৮.২) ১…N দিনের গ্রিড আঁকা
 function renderSavingsDayGrid() {
@@ -534,7 +718,6 @@ function renderSavingsDayGrid() {
   const tickInfo = document.getElementById('savingsTickInfo');
   if (!grid || !input) return;
 
-  // ইনপুটে যা লেখা আছে সেই সংখ্যা পর্যন্ত গ্রিড (১–১০০০ এর মধ্যে)
   const total = Math.floor(Number(input.value));
   grid.innerHTML = '';
   if (!Number.isFinite(total) || total < 1 || total > 1000) {
@@ -603,9 +786,13 @@ window.loadSavingsPlanPanel = async function () {
     const planDays = getSavingsPlanDays(userData);
     input.value = planDays;
 
-    // 🆕 হাতে দেওয়া টিক লোড + গ্রিড আঁকা; ইনপুট বদলালে গ্রিডও সাথে সাথে বদলায়
     savingsTicks = new Set((Array.isArray(userData.savingsPlanTicks) ? userData.savingsPlanTicks : []).map(Number));
-    input.oninput = renderSavingsDayGrid;
+
+    // debounce — দ্রুত টাইপে ১০০০ বাটন বারবার তৈরি হয় না
+    input.oninput = () => {
+      if (_savingsGridDebounce) clearTimeout(_savingsGridDebounce);
+      _savingsGridDebounce = setTimeout(renderSavingsDayGrid, 250);
+    };
     renderSavingsDayGrid();
 
     const snap = await userRef.collection('transactions').where('category', '==', 'সঞ্চয়').get();
@@ -647,10 +834,24 @@ window.saveSavingsPlan = async function () {
 
   if (btn) btn.disabled = true;
   try {
-    await firebase.firestore().collection('users').doc(currentUser.uid)
-      .set({ savingsPlanDays: days }, { merge: true });
+    // প্ল্যান কমানো হলে প্ল্যানের বাইরের (days এর বেশি) টিক বাদ
+    const cleanedTicks = Array.from(savingsTicks).filter(d => d <= days);
+    const removedCount = savingsTicks.size - cleanedTicks.length;
 
-    showMsg(`সঞ্চয় প্ল্যান ${convertToBanglaNumber(days)} দিন সংরক্ষিত হয়েছে ✅`, false);
+    await firebase.firestore().collection('users').doc(currentUser.uid)
+      .set({
+        savingsPlanDays: days,
+        savingsPlanTicks: cleanedTicks
+      }, { merge: true });
+
+    savingsTicks = new Set(cleanedTicks);
+    renderSavingsDayGrid();
+
+    const msgText = removedCount > 0
+      ? `সঞ্চয় প্ল্যান ${convertToBanglaNumber(days)} দিন সংরক্ষিত ✅ (${convertToBanglaNumber(removedCount)} টি বাড়তি টিক বাদ পড়েছে)`
+      : `সঞ্চয় প্ল্যান ${convertToBanglaNumber(days)} দিন সংরক্ষিত ✅`;
+    showMsg(msgText, false);
+
     loadSavingsPlanPanel();
     // সাইডবারের সঞ্চয় স্ট্যাটাস নতুন প্ল্যান অনুযায়ী রিফ্রেশ
     if (typeof checkTodaySavingFromTransactions === 'function') {
@@ -666,7 +867,7 @@ window.saveSavingsPlan = async function () {
 
 
 // ============================================
-// 📌 সেকশন ০৯: 🔧 SAVINGS SETTINGS  (ট্রান্সফার মাইলফলক এখন প্ল্যানের দিন অনুযায়ী)
+// 📌 সেকশন ০৯: 🔧 SAVINGS SETTINGS (ট্রান্সফার মাইলফলক প্ল্যানের দিন অনুযায়ী)
 // ============================================
 async function loadSavingsSettings(uid) {
   const toggle = document.getElementById('savings-toggle');
@@ -777,7 +978,7 @@ async function checkTodaySavingFromTransactions(uid) {
     const lastTransferredCount = Number(userData.lastTransferredCount) || 0;
 
     const currentSavingsBalance = totalSavedAmount - totalTransferred;
-    // 🔧 ১০০ ফিক্সড না রেখে সেটিংসের সঞ্চয় প্ল্যানের দিন (যেমন ৮০) অনুযায়ী মাইলফলক
+    // ১০০ ফিক্সড না রেখে সেটিংসের সঞ্চয় প্ল্যানের দিন (যেমন ৮০) অনুযায়ী মাইলফলক
     const planDays = getSavingsPlanDays(userData);
     const nextTransferMilestone = (Math.floor(dayCount / planDays)) * planDays;
 
@@ -795,19 +996,37 @@ async function checkTodaySavingFromTransactions(uid) {
 
       const transferBtn = document.getElementById('transferSavingsBtn');
       if (transferBtn) {
+        // ✅ { once: true } সরানো হয়েছে — ব্যর্থ হলে বাটন আবার চালু হয় এবং ক্লিক কাজ করে;
+        //    সফল হলে UI নতুন করে আঁকা হয় (বাটন বদলে যায়), তাই ডাবল ক্লিকের ভয় নেই
         transferBtn.addEventListener('click', async () => {
+          transferBtn.disabled = true;
+          transferBtn.textContent = 'অপেক্ষা...';
           try {
-            // ✅ timestamp সরিয়ে createdAt দেওয়া হলো
+            // ক্লিকের সময় ফ্রেশ ব্যালেন্স (অন্য ট্যাবে নতুন সঞ্চয় যোগ হলেও ঠিক থাকবে)
+            const latestSnap = await transactionsRef.where("category", "==", "সঞ্চয়").get();
+            const latestTotal = latestSnap.docs.reduce((s, d) => s + (Number(d.data().amount) || 0), 0);
+            const latestUserDoc = await userRef.get();
+            const latestTransferred = Number(latestUserDoc.data()?.totalTransferredSavings) || 0;
+            const freshBalance = latestTotal - latestTransferred;
+
+            if (freshBalance <= 0) {
+              alert('ট্রান্সফার করার মতো ব্যালেন্স নেই!');
+              transferBtn.disabled = false;
+              transferBtn.textContent = 'ওয়ালেটে ট্রান্সফার করুন';
+              return;
+            }
+
             await transactionsRef.add({
               type: 'income',
               category: 'সঞ্চয় ট্রান্সফার',
-              amount: currentSavingsBalance,
+              amount: freshBalance,
               date: today,
-              createdAt: new Date().toISOString()
+              createdAt: new Date().toISOString(),
+              timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
 
             await userRef.update({
-              totalTransferredSavings: totalTransferred + currentSavingsBalance,
+              totalTransferredSavings: latestTransferred + freshBalance,
               lastTransferredCount: nextTransferMilestone
             });
 
@@ -820,8 +1039,10 @@ async function checkTodaySavingFromTransactions(uid) {
           } catch (err) {
             console.error("Transfer error:", err);
             alert('ট্রান্সফার করতে সমস্যা হয়েছে!');
+            transferBtn.disabled = false;
+            transferBtn.textContent = 'ওয়ালেটে ট্রান্সফার করুন';
           }
-        }, { once: true });
+        });
       }
       return;
     }
@@ -840,14 +1061,14 @@ async function checkTodaySavingFromTransactions(uid) {
   }
 }
 
+
 // ============================================
-// 📌 সেকশন ১০: 🆕 SMART DAILY EXPENSE ALERT (গত ৭ দিনের অপ্রয়োজনীয় খরচের গড় তুলনা)
+// 📌 সেকশন ১০: SMART DAILY EXPENSE ALERT
 // ============================================
 async function checkMonthlyExpenseAlert(uid) {
   if (!uid) return;
-  
+
   const now = new Date();
-  
   const todayString = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`;
 
   const past7Days = new Date();
@@ -855,8 +1076,8 @@ async function checkMonthlyExpenseAlert(uid) {
   const past7DaysString = `${past7Days.getFullYear()}-${(past7Days.getMonth() + 1).toString().padStart(2, '0')}-${past7Days.getDate().toString().padStart(2, '0')}`;
 
   const UNNECESSARY_CATEGORIES = [
-    'খাওয়া', 'বাইরে খাওয়া', 'রেস্টুরেন্ট', 'ফাস্ট ফুড', 'স্ন্যাকস', 'চা', 'কফি', 
-    'শখ', 'বিনোদন', 'সিনেমা', 'গেম', 'শপিং', 'কেনাকাটা', 'পোশাক', 
+    'খাওয়া', 'বাইরে খাওয়া', 'রেস্টুরেন্ট', 'ফাস্ট ফুড', 'স্ন্যাকস', 'চা', 'কফি',
+    'শখ', 'বিনোদন', 'সিনেমা', 'গেম', 'শপিং', 'কেনাকাটা', 'পোশাক',
     'ঘুরাঘুরি', 'ট্যুর', 'অন্যান্য', 'ফালতু খরচ', 'গিফট'
   ];
 
@@ -879,7 +1100,7 @@ async function checkMonthlyExpenseAlert(uid) {
       const category = data.category || '';
       const date = data.date;
 
-      const isUnnecessary = UNNECESSARY_CATEGORIES.some(unc => 
+      const isUnnecessary = UNNECESSARY_CATEGORIES.some(unc =>
         category.toLowerCase().includes(unc.toLowerCase())
       );
 
@@ -893,7 +1114,7 @@ async function checkMonthlyExpenseAlert(uid) {
       }
     });
 
-    let pastDaysCount = uniqueDates.size > 0 ? uniqueDates.size : 1; 
+    let pastDaysCount = uniqueDates.size > 0 ? uniqueDates.size : 1;
     const averageDailyUnnecessary = past7DaysUnnecessaryTotal / pastDaysCount;
 
     const warningDiv = document.getElementById('expense-warning-status');
@@ -902,8 +1123,8 @@ async function checkMonthlyExpenseAlert(uid) {
     if (todayUnnecessaryExpense > averageDailyUnnecessary && todayUnnecessaryExpense > 0) {
       const diff = todayUnnecessaryExpense - averageDailyUnnecessary;
       warningDiv.style.display = 'block';
-      warningDiv.style.background = 'rgba(239, 68, 68, 0.2)'; 
-      
+      warningDiv.style.background = 'rgba(239, 68, 68, 0.2)';
+
       warningDiv.innerHTML = `
         <div class="scroll-text" style="text-align: left;">
           🚨 <strong>সাবধান!</strong><br>
@@ -918,18 +1139,39 @@ async function checkMonthlyExpenseAlert(uid) {
   } catch (error) {
     console.error("দৈনিক খরচের সতর্কবার্তা চেক করতে সমস্যা:", error);
     if (error?.code === 'failed-precondition') {
-      console.warn('⚠️ Firestore Composite Index দরকার হতে পারে।');
+      console.warn('⚠️ Firestore Composite Index দরকার (transactions: type ↑, date ↑)। কনসোলের লিংক থেকে তৈরি করুন:', error.message);
     }
   }
 }
 
+
 // ============================================
 // 📌 সেকশন ১১: UTILITY FUNCTIONS
 // ============================================
+// XSS protection
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+}
+
 function convertToBanglaNumber(number) {
   const banglaDigits = '০১২৩৪৫৬৭৮৯';
   if (number === null || number === undefined) return '';
   return String(number).replace(/[0-9]/g, d => banglaDigits[d]);
+}
+
+// টাকার অঙ্ক: দশমিকের পর ঠিক ২ ডিজিট, বাংলা সংখ্যায় (from.js এর নিয়মের সাথে মিল)
+function formatTaka(number) {
+  let n = Number(number);
+  if (!Number.isFinite(n)) n = 0;
+  n = Math.round(n * 100) / 100;
+  if (Object.is(n, -0)) n = 0;
+  return convertToBanglaNumber(n.toFixed(2));
 }
 
 function showUserName(user) {
@@ -941,7 +1183,7 @@ function showUserName(user) {
     userNameDiv.innerHTML = `
       <i class="fas fa-user-circle" style="font-size: 2.2rem; color: var(--primary);"></i>
       <div class="profile-name-row">
-        <strong>${finalName}</strong>
+        <strong>${escapeHtml(finalName)}</strong>
         <i class="fas fa-sign-in-alt"></i>
       </div>
     `;
