@@ -1,19 +1,19 @@
 // ============================================
-// main.js — সম্পূর্ণ (Final: Smart Auto-Sync + Manual Sync + Index-Safe Query)
+// main.js — সম্পূর্ণ (Final: Profile in Settings + Savings Toggle in Panel + Sync Feedback)
 // ============================================
 
 // সূচিপত্র:
 //  সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
 //  সেকশন ০২: AUTH CHECK & INITIALIZATION
 //  সেকশন ০৩: SECTION ACTIVATION
-//  সেকশন ০৪: SETTINGS PAGE
+//  সেকশন ০৪: SETTINGS PAGE (৫টি লেফট-অ্যালাইনড বাটন + Sync Feedback + Savings Toggle)
 //  সেকশন ০৫: TAB & TYPE SWITCHER
 //  সেকশন ০৬: CATEGORY FUNCTIONS
 //  সেকশন ০৭: WALLET FUNCTIONS (Sync Button সহ)
-//  সেকশন ০৮: SAVINGS PLAN SETTINGS
-//  সেকশন ০৯: SAVINGS SETTINGS (সাইডবার)
+//  সেকশন ০৮: SAVINGS PLAN SETTINGS (টিক-সচেতন + প্যানেল টগল)
+//  সেকশন ০৯: SAVINGS SETTINGS (সাইডবার স্ট্যাটাস; পুরনো টগল লুকানো)
 //  সেকশন ১০: SMART DAILY EXPENSE ALERT (Index-Free)
-//  সেকশন ১১: UTILITY FUNCTIONS + SAFE QUERY + WALLET SYNC ENGINE
+//  সেকশন ১১: UTILITY + WALLET SYNC ENGINE + SAFE QUERY + USER NAME
 // ============================================
 
 
@@ -36,6 +36,19 @@ window.currentWalletList = [];
 // Wallet sync state
 let _walletSyncInFlight = false;
 let _lastWalletSyncAt = 0;
+window._lastSyncResult = null;
+
+// Firestore WebView-friendly settings (long-polling fallback)
+try {
+  if (typeof firebase !== 'undefined' && firebase.firestore) {
+    firebase.firestore().settings({
+      experimentalAutoDetectLongPolling: true,
+      merge: true
+    });
+  }
+} catch (e) {
+  console.warn('Firestore settings:', e);
+}
 
 
 // ============================================
@@ -43,6 +56,8 @@ let _lastWalletSyncAt = 0;
 // ============================================
 firebase.auth().onAuthStateChanged(user => {
   if (!user) {
+    stopSavingsLiveSync();
+    clearInterval(_expenseSlideTimer);
     if (expenseAlertInterval) {
       clearInterval(expenseAlertInterval);
       expenseAlertInterval = null;
@@ -62,18 +77,21 @@ firebase.auth().onAuthStateChanged(user => {
   }
   currentUser = user;
 
-  // ✅ ১) Smart Auto Wallet Sync — অমিল থাকলেই ঠিক করে দেবে
-  syncWalletBalances(user.uid, { force: false })
-    .then(updated => {
-      if (updated && typeof loadDashboardSummary === 'function') {
-        // Dashboard দৃশ্যমান থাকলে নতুন balance দেখাতে reload
-        const activeNav = document.querySelector('.menu-button.active');
-        if (activeNav && activeNav.id === 'nav-dashboard') {
-          setTimeout(() => loadDashboardSummary(), 150);
-        }
-      }
-    })
-    .catch(() => {});
+  // ✅ Smart Auto Wallet Sync (দেরিতে, নেটওয়ার্ক রেডি হওয়ার পর)
+  setTimeout(() => {
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      syncWalletBalances(user.uid, { force: false })
+        .then(updated => {
+          if (updated) {
+            const activeNav = document.querySelector('.menu-button.active');
+            if (activeNav && activeNav.id === 'nav-dashboard' && typeof loadDashboardSummary === 'function') {
+              setTimeout(() => loadDashboardSummary(), 150);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, 1500);
 
   const initDashboard = () => {
     const dashBtn = document.getElementById('nav-dashboard');
@@ -90,6 +108,7 @@ firebase.auth().onAuthStateChanged(user => {
 
   showUserName(user);
   loadSavingsSettings(user.uid);
+  startSavingsLiveSync(user.uid);
 
   if (expenseAlertInterval) {
     clearInterval(expenseAlertInterval);
@@ -127,13 +146,6 @@ document.addEventListener('DOMContentLoaded', function () {
         activate(this, navMap[id]);
       });
     }
-  });
-
-  document.getElementById('user-name')?.addEventListener('click', () => {
-    document.querySelectorAll('.menu-button').forEach(btn => btn.classList.remove('active'));
-    const content = document.getElementById('content');
-    if (content) content.innerHTML = `<h2 class="titel">প্রোফাইল তথ্য</h2><p>লোড হচ্ছে...</p>`;
-    if (typeof loadProfileInfo === 'function') loadProfileInfo();
   });
 });
 
@@ -175,25 +187,111 @@ function activate(button, sectionName) {
 
 
 // ============================================
-// 📌 সেকশন ০৪: SETTINGS PAGE (Button Based)
+// 📌 সেকশন ০৪: SETTINGS PAGE
+// ৫টি লেফট-অ্যালাইনড বাটন + Sync Feedback + Savings Toggle (প্যানেলে)
 // ============================================
 function loadSettingsPage() {
   const content = document.getElementById('content');
   if (!content) return;
+
+  if (!document.getElementById('settings-main-tabs-style')) {
+    const style = document.createElement('style');
+    style.id = 'settings-main-tabs-style';
+    style.textContent = `
+      /* ✅ মেইন ৫টি বাটন ভার্টিক্যাল + বাঁ-দিকে */
+      .manage-tabs.settings-main-tabs {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        flex-wrap: nowrap !important;
+        gap: 10px !important;
+      }
+      .manage-tabs.settings-main-tabs .manage-tab-btn {
+        width: 100% !important;
+        margin: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        gap: 10px !important;
+        padding: 12px 16px !important;
+        font-size: 15px !important;
+        border-radius: 10px !important;
+      }
+      .manage-tabs.settings-main-tabs .manage-tab-btn.sync-btn {
+        background: rgba(14, 165, 233, 0.16) !important;
+        border: 1px solid rgba(14, 165, 233, 0.55) !important;
+        color: #bae6fd !important;
+      }
+      .manage-tabs.settings-main-tabs .manage-tab-btn.sync-btn:hover {
+        background: rgba(14, 165, 233, 0.30) !important;
+      }
+      .manage-tabs.settings-main-tabs .manage-tab-btn.logout-btn {
+        background: rgba(239, 68, 68, 0.16) !important;
+        border: 1px solid rgba(239, 68, 68, 0.55) !important;
+        color: #fecaca !important;
+      }
+      .manage-tabs.settings-main-tabs .manage-tab-btn.logout-btn:hover {
+        background: rgba(239, 68, 68, 0.30) !important;
+      }
+
+      /* ✅ সঞ্চয় প্যানেলের চালু/বন্ধ সুইচ */
+      #settings-savings-panel .savings-toggle-row {
+        display: flex; align-items: center; justify-content: space-between;
+        background: rgba(255,255,255,0.08);
+        border: 1px solid rgba(255,255,255,0.12);
+        padding: 10px 14px; border-radius: 10px; margin-bottom: 12px;
+        font-size: 14px; font-weight: 600;
+      }
+      #settings-savings-panel .savings-switch {
+        position: relative; display: inline-block; width: 46px; height: 26px; flex-shrink: 0;
+      }
+      #settings-savings-panel .savings-switch input { opacity: 0; width: 0; height: 0; }
+      #settings-savings-panel .savings-slider {
+        position: absolute; cursor: pointer; inset: 0;
+        background: #4b5563; border-radius: 26px; transition: .3s;
+      }
+      #settings-savings-panel .savings-slider:before {
+        content: ""; position: absolute; height: 20px; width: 20px;
+        left: 3px; bottom: 3px; background: #fff; border-radius: 50%;
+        transition: .3s;
+      }
+      #settings-savings-panel .savings-switch input:checked + .savings-slider {
+        background: #10b981;
+      }
+      #settings-savings-panel .savings-switch input:checked + .savings-slider:before {
+        transform: translateX(20px);
+      }
+    `;
+    document.head.appendChild(style);
+  }
 
   content.innerHTML = `
     <h2 class="titel">সেটিংস</h2>
 
     <div class="settings-section">
 
-      <div class="manage-tabs">
+      <!-- ✅ মেইন ৫টি বাটন — লেফট-অ্যালাইনড, ভার্টিক্যাল -->
+      <div class="manage-tabs settings-main-tabs">
         <button class="manage-tab-btn" id="main-btn-manage" onclick="showSettingsMain('manage')">
           <i class="fas fa-sliders-h"></i> ক্যাটাগরি / ওয়ালেট
         </button>
         <button class="manage-tab-btn" id="main-btn-savings" onclick="showSettingsMain('savings')">
           <i class="fas fa-piggy-bank"></i> সঞ্চয় প্ল্যান
         </button>
+        <button class="manage-tab-btn sync-btn" id="main-btn-sync" onclick="window.settingsAutoSync()">
+          <i class="fas fa-sync-alt"></i> Auto Sync
+        </button>
+        <button class="manage-tab-btn" id="main-btn-profile" onclick="window.settingsProfile()">
+          <i class="fas fa-user-circle"></i> প্রোফাইল
+        </button>
+        <button class="manage-tab-btn logout-btn" id="main-btn-logout" onclick="window.settingsLogout()">
+          <i class="fas fa-sign-out-alt"></i> Logout
+        </button>
       </div>
+
+      <!-- ✅ Auto Sync ফিডব্যাক বক্স -->
+      <div id="sync-feedback" style="display:none; margin-top:12px; padding:12px 14px; border-radius:10px; font-size:13px; line-height:1.7;"></div>
 
       <div id="settings-manage-panel" style="display: none;">
         <div class="settings-title">
@@ -237,6 +335,15 @@ function loadSettingsPage() {
       <div id="settings-savings-panel" style="display: none;">
         <div class="settings-title">
           <i class="fas fa-piggy-bank"></i> সঞ্চয় প্ল্যান
+        </div>
+
+        <!-- ✅ সঞ্চয় চালু/বন্ধ সুইচ (সাইডবার থেকে সরিয়ে এখানে) -->
+        <div class="savings-toggle-row">
+          <span><i class="fas fa-piggy-bank"></i> সঞ্চয় ফিচার চালু</span>
+          <label class="savings-switch">
+            <input type="checkbox" id="savings-toggle-panel">
+            <span class="savings-slider"></span>
+          </label>
         </div>
 
         <input type="number" id="savingsPlanDaysInput" class="form-input" min="1" max="1000" step="1" placeholder="কত দিনের সঞ্চয় প্ল্যান? (যেমন: 80)" />
@@ -293,6 +400,99 @@ window.showSettingsTab = function(type) {
   walBtn.classList.toggle('active', showWal);
   catArea.style.display = showCat ? 'block' : 'none';
   walArea.style.display = showWal ? 'block' : 'none';
+};
+
+// ✅ Auto Sync — স্পষ্ট ফিডব্যাকসহ
+window.settingsAutoSync = async function () {
+  const btn = document.getElementById('main-btn-sync');
+  const fb = document.getElementById('sync-feedback');
+  const statusEl = document.getElementById('statusMsg');
+  const originalHtml = btn ? btn.innerHTML : '';
+
+  const showFeedback = (type, html) => {
+    if (!fb) return;
+    const styles = {
+      ok:   { bg: 'rgba(16,185,129,0.16)',  border: 'rgba(16,185,129,0.55)',  color: '#a7f3d0' },
+      info: { bg: 'rgba(59,130,246,0.16)',  border: 'rgba(59,130,246,0.55)',  color: '#bfdbfe' },
+      warn: { bg: 'rgba(245,158,11,0.16)',  border: 'rgba(245,158,11,0.55)',  color: '#fde68a' },
+      err:  { bg: 'rgba(239,68,68,0.16)',   border: 'rgba(239,68,68,0.55)',   color: '#fecaca' }
+    };
+    const s = styles[type] || styles.info;
+    fb.style.display = 'block';
+    fb.style.background = s.bg;
+    fb.style.border = '1px solid ' + s.border;
+    fb.style.color = s.color;
+    fb.innerHTML = html;
+  };
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sync হচ্ছে...';
+  }
+
+  // পুরনো ফল মুছে দিন যাতে ভুল ফিডব্যাক না আসে
+  window._lastSyncResult = null;
+  showFeedback('info', '🔄 ব্যালেন্স যাচাই করা হচ্ছে, অপেক্ষা করুন...');
+
+  try {
+    if (!currentUser) {
+      showFeedback('err', '❌ লগইন করুন আগে।');
+      return;
+    }
+
+    await syncWalletBalances(currentUser.uid, { force: true });
+    const res = window._lastSyncResult || {};
+
+    if (res.error === 'offline') {
+      showFeedback('warn', '⚠️ ইন্টারনেট নেই — Sync করা যায়নি। সংযোগ ফিরে এলে আবার চেষ্টা করুন।');
+    } else if (res.error === 'no-wallets') {
+      showFeedback('warn', '⚠️ কোনো ওয়ালেট পাওয়া যায়নি। আগে ওয়ালেট যোগ করুন।');
+    } else if (res.error) {
+      showFeedback('err', `❌ Sync ব্যর্থ: ${escapeHtml(res.error)}`);
+    } else if (res.updated && res.changes && res.changes.length > 0) {
+      const rows = res.changes.map(c =>
+        `• <strong>${escapeHtml(c.name)}</strong>: ৳${formatTaka(c.oldBal)} → <strong>৳${formatTaka(c.newBal)}</strong>`
+      ).join('<br>');
+      showFeedback('ok', `✅ Sync সম্পন্ন — ${convertToBanglaNumber(res.changes.length)} টি ওয়ালেট আপডেট হয়েছে:<br>${rows}`);
+    } else {
+      showFeedback('ok', `✅ সব ব্যালেন্স আগে থেকেই সঠিক। ${convertToBanglaNumber(res.walletCount || 0)} টি ওয়ালেট যাচাই করা হয়েছে।`);
+    }
+
+    if (typeof loadWalletsToSelect === 'function') {
+      await loadWalletsToSelect();
+    }
+    const activeNav = document.querySelector('.menu-button.active');
+    if (activeNav && activeNav.id === 'nav-dashboard' && typeof loadDashboardSummary === 'function') {
+      loadDashboardSummary();
+    }
+  } catch (err) {
+    console.error('Auto sync error:', err);
+    showFeedback('err', `❌ Sync করতে সমস্যা হয়েছে: ${escapeHtml(err.message || 'unknown')}`);
+    if (statusEl) statusEl.textContent = '';
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalHtml;
+    }
+  }
+};
+
+// ✅ প্রোফাইল বাটনের হ্যান্ডলার
+window.settingsProfile = function () {
+  const content = document.getElementById('content');
+  if (content) content.innerHTML = `<h2 class="titel">প্রোফাইল তথ্য</h2><p>লোড হচ্ছে...</p>`;
+  if (typeof loadProfileInfo === 'function') loadProfileInfo();
+};
+
+// ✅ Logout বাটনের হ্যান্ডলার
+window.settingsLogout = async function () {
+  if (!confirm('আপনি কি সত্যিই লগআউট করতে চান?')) return;
+  try {
+    await firebase.auth().signOut();
+  } catch (err) {
+    console.error('Logout error:', err);
+    alert('লগআউট করতে সমস্যা হয়েছে!');
+  }
 };
 
 
@@ -523,15 +723,7 @@ async function loadWalletsToSelect() {
   const container = document.getElementById('walletListContainer');
   if (!container || !currentUser) return;
 
-  // ✅ ২) Manual Sync বাটন (ওয়ালেট লিস্টের উপরে)
-  container.innerHTML = `
-    <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
-      <button onclick="window.forceSyncWallets()" style="background:#0ea5e9; border:none; color:#fff; padding:7px 12px; border-radius:8px; cursor:pointer; font-weight:700; font-size:13px;">
-        <i class="fas fa-sync-alt"></i> ব্যালেন্স Sync করুন
-      </button>
-    </div>
-    <p style="color:#aaa; text-align:center;">লোড হচ্ছে...</p>
-  `;
+  container.innerHTML = '<p style="color:#aaa; text-align:center;">লোড হচ্ছে...</p>';
 
   try {
     const snapshot = await firebase.firestore()
@@ -542,7 +734,6 @@ async function loadWalletsToSelect() {
     window.currentWalletList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     window.currentWalletList.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
 
-    // বাটন রেখে তালিকা রেন্ডার
     const syncBar = document.createElement('div');
     syncBar.style.cssText = 'display:flex; justify-content:flex-end; margin-bottom:8px;';
     syncBar.innerHTML = `
@@ -831,13 +1022,60 @@ window.loadSavingsPlanPanel = async function () {
   if (_savingsPanelLoading) { _savingsPanelReload = true; return; }
   _savingsPanelLoading = true;
 
-  info.textContent = 'লোড হচ্ছে...';
+  if (!info.querySelector('.sp-row')) info.textContent = 'লোড হচ্ছে...';
   try {
+    if (!document.getElementById('savings-plan-info-style')) {
+      const s = document.createElement('style');
+      s.id = 'savings-plan-info-style';
+      s.textContent = `
+        #savingsPlanInfo {
+          margin-top: 14px !important; text-align: left !important; line-height: 1.7;
+          background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(59,130,246,0.10));
+          border: 1px solid rgba(255,255,255,0.15); border-radius: 14px; padding: 14px 16px;
+          font-size: 14px; color: #e5e7eb; box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+          backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+        }
+        #savingsPlanInfo .sp-row { display:flex; justify-content:space-between; align-items:center; padding:5px 0; gap:10px; }
+        #savingsPlanInfo .sp-row + .sp-row { border-top:1px dashed rgba(255,255,255,0.12); }
+        #savingsPlanInfo .sp-label { opacity:0.82; font-size:13px; }
+        #savingsPlanInfo .sp-value { font-weight:700; font-size:15px; color:#fff; }
+        #savingsPlanInfo .sp-compare { margin-top:10px; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.6; background:rgba(255,255,255,0.06); }
+        #savingsPlanInfo .sp-compare.ok { background:rgba(16,185,129,0.18); color:#a7f3d0; border:1px solid rgba(16,185,129,0.35); }
+        #savingsPlanInfo .sp-compare.warn { background:rgba(245,158,11,0.18); color:#fde68a; border:1px solid rgba(245,158,11,0.35); }
+        #savingsPlanInfo .sp-compare.info { background:rgba(59,130,246,0.18); color:#bfdbfe; border:1px solid rgba(59,130,246,0.35); }
+        #savingsPlanInfo .sp-overflow { margin-top:8px; padding:8px 12px; border-radius:10px; background:rgba(239,68,68,0.18); color:#fecaca; border:1px solid rgba(239,68,68,0.35); font-weight:600; font-size:13px; }
+        #savingsPlanInfo .sp-foot { margin-top:8px; font-size:12px; opacity:0.7; text-align:center; }
+      `;
+      document.head.appendChild(s);
+    }
+
     const userRef = firebase.firestore().collection('users').doc(currentUser.uid);
     const userDoc = await userRef.get();
     const userData = userDoc.exists ? userDoc.data() : {};
     const planDays = getSavingsPlanDays(userData);
-    input.value = planDays;
+    if (document.activeElement !== input) input.value = planDays;
+
+    // ✅ প্যানেলের সঞ্চয় টগল সিঙ্ক
+    const panelToggle = document.getElementById('savings-toggle-panel');
+    const savingsEnabled = userData.savingsEnabled !== false;
+    if (panelToggle) {
+      panelToggle.checked = savingsEnabled;
+      panelToggle.onchange = async (e) => {
+        const newStatus = e.target.checked;
+        try {
+          await firebase.firestore().collection('users').doc(currentUser.uid).update({
+            savingsEnabled: newStatus
+          });
+          if (typeof updateSavingsUI === 'function') {
+            updateSavingsUI(newStatus, currentUser.uid);
+          }
+        } catch (err) {
+          console.error('savings toggle update error:', err);
+          e.target.checked = !newStatus;
+          alert('সঞ্চয় সেটিং আপডেটে সমস্যা হয়েছে!');
+        }
+      };
+    }
 
     savingsTicks = new Set((Array.isArray(userData.savingsPlanTicks) ? userData.savingsPlanTicks : []).map(Number));
 
@@ -863,26 +1101,42 @@ window.loadSavingsPlanPanel = async function () {
     const left = Math.max(planDays - cycleDone, 0);
     const actualInCycle = Math.max(0, totalSavedAmount - totalTransferred);
 
-    const expectedSaved = savingsExpectedTotal(cycleDone);
-    const shortfall = savingsShortfall(cycleDone, actualInCycle);
-    const compareHtml = cycleDone > 0 ? `
-      <div>এই চক্রে প্রকৃত জমা: <strong>${formatTakaSmart(actualInCycle)} ৳</strong> | প্ল্যান অনুযায়ী ${convertToBanglaNumber(cycleDone)} দিনে: <strong>${formatTakaSmart(expectedSaved)} ৳</strong></div>
-      ${shortfall > 0
-        ? `<div style="color:#f59e0b;">ঘাটতি: <strong>${formatTakaSmart(shortfall)} ৳</strong> — পরের জমার সাথে মিলিয়ে দিন</div>`
-        : `<div style="color:#10b981;">✅ হিসাব মিলে আছে</div>`}` : '';
+    const tickedCount = savingsTicks.size;
+    const tickedExpected = Array.from(savingsTicks).reduce((s, day) => s + savingsDayAmount(day), 0);
+
+    const expectedByTx = savingsExpectedTotal(cycleDone);
+    const expected = Math.max(expectedByTx, tickedExpected);
+
+    const diff = expected - actualInCycle;
+    const shortfall = diff > 0.004 ? diff : 0;
+    const excess = diff < -0.004 ? -diff : 0;
+
+    let compareHtml = '';
+    if (expected > 0 || actualInCycle > 0) {
+      if (shortfall > 0) {
+        compareHtml = `<div class="sp-compare warn">⚠️ ঘাটতি: <strong>৳${formatTakaSmart(shortfall)}</strong> — টিক/দিন অনুযায়ী প্রত্যাশিত ৳${formatTakaSmart(expected)}, প্রকৃত জমা ৳${formatTakaSmart(actualInCycle)}।</div>`;
+      } else if (excess > 0) {
+        compareHtml = `<div class="sp-compare info">ℹ️ প্রত্যাশিতের চেয়ে <strong>৳${formatTakaSmart(excess)}</strong> বেশি জমা হয়েছে।</div>`;
+      } else {
+        compareHtml = `<div class="sp-compare ok">✅ হিসাব মিলে আছে — প্রত্যাশিত ৳${formatTakaSmart(expected)} = প্রকৃত জমা ৳${formatTakaSmart(actualInCycle)}</div>`;
+      }
+    }
 
     const overflow = cycleDone - planDays;
     const overflowHtml = overflow > 0
-      ? `<div style="color:#f59e0b; font-weight:600; margin-top:6px;">⚠️ প্ল্যানের চেয়ে ${convertToBanglaNumber(overflow)} দিন বেশি জমা হয়েছে — এখনই ট্রান্সফার করুন</div>`
+      ? `<div class="sp-overflow">⚠️ প্ল্যানের চেয়ে ${convertToBanglaNumber(overflow)} দিন বেশি জমা হয়েছে — এখনই ট্রান্সফার করুন</div>`
       : '';
 
     info.innerHTML = `
-      <div>প্ল্যান: <strong>${convertToBanglaNumber(planDays)}</strong> দিন</div>
-      <div>এই চক্রে: <strong>${convertToBanglaNumber(cycleDone)}</strong> দিন সম্পন্ন | বাকি: <strong>${convertToBanglaNumber(left)}</strong> দিন</div>
-      <div style="opacity:.75; font-size:12px;">মোট সঞ্চয়: ${convertToBanglaNumber(totalDone)} দিন</div>
+      <div class="sp-row"><span class="sp-label">প্ল্যান</span><span class="sp-value">${convertToBanglaNumber(planDays)} দিন</span></div>
+      <div class="sp-row"><span class="sp-label">এই চক্রে (ট্রানজেকশন)</span><span class="sp-value">${convertToBanglaNumber(cycleDone)} দিন সম্পন্ন</span></div>
+      <div class="sp-row"><span class="sp-label">বাকি</span><span class="sp-value">${convertToBanglaNumber(left)} দিন</span></div>
+      <div class="sp-row"><span class="sp-label">টিক দেওয়া</span><span class="sp-value">${convertToBanglaNumber(tickedCount)} দিন</span></div>
+      <div class="sp-row"><span class="sp-label">টিক অনুযায়ী প্রত্যাশিত</span><span class="sp-value">৳${formatTakaSmart(tickedExpected)}</span></div>
+      <div class="sp-row"><span class="sp-label">প্রকৃত জমা (চক্রে)</span><span class="sp-value">৳${formatTakaSmart(actualInCycle)}</span></div>
       ${compareHtml}
       ${overflowHtml}
-      <div style="opacity:.75; font-size:13px;">${convertToBanglaNumber(planDays)} দিন পূর্ণ হলে ওয়ালেটে ট্রান্সফারের অপশন আসবে।</div>
+      <div class="sp-foot">${convertToBanglaNumber(planDays)} দিন পূর্ণ হলে ওয়ালেটে ট্রান্সফারের অপশন আসবে।</div>
     `;
   } catch (err) {
     console.error('Savings plan load error:', err);
@@ -895,6 +1149,43 @@ window.loadSavingsPlanPanel = async function () {
     }
   }
 };
+
+// ✅ লাইভ সিঙ্ক: সঞ্চয়ের ডাটা বদলালেই হিসাব নিজে থেকে আপডেট হবে (রিফ্রেশ ছাড়া)
+let _savingsUnsubs = [];
+let _savingsLiveTimer = null;
+
+function stopSavingsLiveSync() {
+  _savingsUnsubs.forEach(unsub => unsub());
+  _savingsUnsubs = [];
+  clearTimeout(_savingsLiveTimer);
+}
+
+function startSavingsLiveSync(uid) {
+  stopSavingsLiveSync();
+  const userRef = firebase.firestore().collection('users').doc(uid);
+  let enabled = true;
+
+  const refresh = () => {
+    clearTimeout(_savingsLiveTimer);
+    _savingsLiveTimer = setTimeout(() => {
+      const panel = document.getElementById('settings-savings-panel');
+      if (panel && panel.style.display === 'block') loadSavingsPlanPanel();
+      if (enabled) checkTodaySavingFromTransactions(uid);
+    }, 300);
+  };
+  const onError = err => console.error('Savings live sync error:', err);
+
+  _savingsUnsubs = [
+    userRef.onSnapshot(doc => {
+      enabled = !(doc.exists && doc.data().savingsEnabled === false);
+      refresh();
+    }, onError),
+    userRef.collection('transactions').where('category', '==', 'সঞ্চয়').onSnapshot(refresh, onError),
+    // আজকের খরচ যোগ/বদল হলে সাইডবারও সাথে সাথে আপডেট
+    userRef.collection('transactions').where('date', '>=', new Date().toLocaleDateString('en-CA'))
+      .onSnapshot(() => checkMonthlyExpenseAlert(uid), onError)
+  ];
+}
 
 window.saveSavingsPlan = async function () {
   const input = document.getElementById('savingsPlanDaysInput');
@@ -949,16 +1240,32 @@ window.saveSavingsPlan = async function () {
 
 // ============================================
 // 📌 সেকশন ০৯: SAVINGS SETTINGS (সাইডবার)
+// পুরনো টগল লুকানো; শুধু স্ট্যাটাস UI আপডেট
 // ============================================
-async function loadSavingsSettings(uid) {
-  const toggle = document.getElementById('savings-toggle');
-  if (!toggle) return;
+function hideOldSavingsToggle() {
+  const t = document.getElementById('savings-toggle');
+  if (!t) return;
+  let el = t;
+  for (let i = 0; i < 4; i++) {
+    const parent = el.parentElement;
+    if (!parent || parent === document.body) break;
+    const text = (parent.textContent || '').trim();
+    // শুধু ছোট টগল-রো হলে লুকাবো (পুরো সাইডবার লুকিয়ে ফেলবো না)
+    if (text.length <= 60 && parent.querySelector('#savings-toggle')) {
+      el = parent;
+    } else break;
+  }
+  el.style.display = 'none';
+}
 
+async function loadSavingsSettings(uid) {
   if (savingsSettingsLoadedFor === uid) return;
   savingsSettingsLoadedFor = uid;
 
-  let isSavingsEnabled = true;
+  // পুরনো সাইডবার টগল লুকিয়ে দাও (নতুন টগল সেটিংস → সঞ্চয় প্ল্যানে)
+  hideOldSavingsToggle();
 
+  let isSavingsEnabled = true;
   try {
     const userDoc = await firebase.firestore().collection('users').doc(uid).get();
     const data = (userDoc.exists && userDoc.data()) || {};
@@ -967,7 +1274,9 @@ async function loadSavingsSettings(uid) {
     console.error('Firestore load error:', firestoreErr);
   }
 
-  toggle.checked = isSavingsEnabled;
+  // প্যানেলের টগল থাকলে সেটাও সিঙ্ক
+  const panelToggle = document.getElementById('savings-toggle-panel');
+  if (panelToggle) panelToggle.checked = isSavingsEnabled;
 
   try {
     if (typeof updateSavingsUI === 'function') {
@@ -976,22 +1285,6 @@ async function loadSavingsSettings(uid) {
   } catch (uiErr) {
     console.error('updateSavingsUI error:', uiErr);
   }
-
-  toggle.onchange = async (e) => {
-    const newStatus = e.target.checked;
-    try {
-      await firebase.firestore().collection('users').doc(uid).update({
-        savingsEnabled: newStatus
-      });
-      if (typeof updateSavingsUI === 'function') {
-        updateSavingsUI(newStatus, uid);
-      }
-    } catch (err) {
-      console.error('Savings toggle update error:', err);
-      toggle.checked = !newStatus;
-      alert("সেভিংস সেটিং আপডেটে সমস্যা হয়েছে!");
-    }
-  };
 }
 
 function updateSavingsUI(isEnabled, uid) {
@@ -1169,9 +1462,11 @@ async function checkTodaySavingFromTransactions(uid) {
               balance: firebase.firestore.FieldValue.increment(freshBalance)
             });
 
+            // ✅ নতুন চক্রের জন্য টিক রিসেট
             transaction.update(userRef, {
               totalTransferredSavings: latestTransferred + freshBalance,
-              lastTransferredCount: latestTotalDone
+              lastTransferredCount: latestTotalDone,
+              savingsPlanTicks: []
             });
 
             return {
@@ -1180,6 +1475,9 @@ async function checkTodaySavingFromTransactions(uid) {
               transferredDays: latestTotalDone
             };
           });
+
+          savingsTicks = new Set();
+          if (typeof renderSavingsDayGrid === 'function') renderSavingsDayGrid();
 
           alert(`সফলভাবে "${result.walletName}" ওয়ালেটে ${formatTakaSmart(result.amount)} ৳ ট্রান্সফার হয়েছে!\n\nনতুন চক্র শুরু হবে পরের দিন থেকে — আবার ২ ৳ দিয়ে।`);
 
@@ -1245,15 +1543,68 @@ async function checkTodaySavingFromTransactions(uid) {
 // ============================================
 // 📌 সেকশন ১০: SMART DAILY EXPENSE ALERT (Index-Free)
 // ============================================
+// ✅ ক্যাটাগরি অনুযায়ী অটো-স্লাইড টেবিল (প্রতি ৩ সেকেন্ডে একটা)
+let _expenseSlideTimer = null;
+let _expenseSlideIndex = 0;
+
+function renderExpenseSlider(rows) {
+  const box = document.getElementById('expense-warning-status');
+  if (!box) return;
+  clearInterval(_expenseSlideTimer);
+  box.style.display = 'block';
+  box.style.background = 'transparent';
+
+  const cell = 'padding:4px 6px; border:1px solid rgba(255,255,255,0.2);';
+  const line = (label, value) => `<tr><td style="${cell}">${label}</td><td style="${cell} text-align:right; font-weight:700;">${value}</td></tr>`;
+
+  const table = (isUnnecessary) => {
+    const list = rows.filter(r => r.isUnnecessary === isUnnecessary);
+    const title = isUnnecessary ? '⚠️ অপ্রয়োজনীয় খরচ' : '✅ প্রয়োজনীয় খরচ';
+    const color = isUnnecessary ? 'rgba(239,68,68,0.25)' : 'rgba(16,185,129,0.25)';
+    let body = `<tr><td colspan="2" style="${cell} text-align:center;">আজ ও গতকাল কোনো খরচ নেই</td></tr>`;
+    let count = '';
+
+    if (list.length > 0) {
+      const i = _expenseSlideIndex % list.length;
+      const r = list[i];
+      const diff = r.today - r.yesterday;
+      const change = diff > 0 ? `🔺 ${formatTakaSmart(diff)} ৳ বেশি`
+        : diff < 0 ? `🔻 ${formatTakaSmart(-diff)} ৳ কম`
+        : 'সমান';
+
+      count = ` (${convertToBanglaNumber(i + 1)}/${convertToBanglaNumber(list.length)})`;
+      body = line('ক্যাটাগরি', escapeHtml(r.category))
+        + line('আজ', `${formatTakaSmart(r.today)} ৳`)
+        + line('গতকাল', `${formatTakaSmart(r.yesterday)} ৳`)
+        + line('তুলনা', change);
+
+      if (isUnnecessary) {
+        const advice = diff > 0 ? '🚨 কমাতে হবে'
+          : r.today > 0 ? '⚠️ আরও কমানো ভালো'
+          : '👍 আজ খরচ হয়নি';
+        body += `<tr><td colspan="2" style="${cell} text-align:center; font-weight:700;">${advice}</td></tr>`;
+      }
+    }
+
+    return `
+      <table style="width:100%; border-collapse:collapse; margin-bottom:8px; font-size:12px; text-align:left;">
+        <tr><th colspan="2" style="${cell} text-align:center; background:${color};">${title}${count}</th></tr>
+        ${body}
+      </table>
+    `;
+  };
+
+  const show = () => { box.innerHTML = table(false) + table(true); };
+
+  show();
+  _expenseSlideTimer = setInterval(() => { _expenseSlideIndex++; show(); }, 3000);
+}
+
 async function checkMonthlyExpenseAlert(uid) {
   if (!uid) return;
 
   const now = new Date();
   const todayString = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`;
-
-  const past7Days = new Date();
-  past7Days.setDate(now.getDate() - 7);
-  const past7DaysString = `${past7Days.getFullYear()}-${(past7Days.getMonth() + 1).toString().padStart(2, '0')}-${past7Days.getDate().toString().padStart(2, '0')}`;
 
   const UNNECESSARY_CATEGORIES = [
     'খাওয়া', 'বাইরে খাওয়া', 'রেস্টুরেন্ট', 'ফাস্ট ফুড', 'স্ন্যাকস', 'চা', 'কফি',
@@ -1265,57 +1616,38 @@ async function checkMonthlyExpenseAlert(uid) {
     const transactionsRef = firebase.firestore().collection("users").doc(uid).collection("transactions");
 
     const snapshot = await transactionsRef
-      .where("date", ">=", past7DaysString)
+      .where("date", ">=", new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toLocaleDateString('en-CA'))
       .get();
 
-    let todayUnnecessaryExpense = 0;
-    let past7DaysUnnecessaryTotal = 0;
-    const uniqueDates = new Set();
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    const yesterdayString = `${y.getFullYear()}-${(y.getMonth() + 1).toString().padStart(2, '0')}-${y.getDate().toString().padStart(2, '0')}`;
+
+    // ক্যাটাগরি অনুযায়ী আজ ও গতকালের খরচ
+    const byCategory = new Map();
 
     snapshot.forEach(doc => {
       const data = doc.data();
       if (data.type !== "expense") return;
       const date = data.date;
-      if (!date || date > todayString) return;
+      if (date !== todayString && date !== yesterdayString) return;
 
       const amount = Number(data.amount) || 0;
-      const category = data.category || '';
+      const category = data.category || 'অন্যান্য';
 
+      // পুরো শব্দ মিলিয়ে দেখা হয়, যাতে 'চাল'-কে 'চা' ধরা না হয়
+      const words = ` ${category.normalize('NFC').trim().toLowerCase().split(/[\s\/,()&-]+/).join(' ')} `;
       const isUnnecessary = UNNECESSARY_CATEGORIES.some(unc =>
-        category.toLowerCase().includes(unc.toLowerCase())
+        words.includes(` ${unc.normalize('NFC').toLowerCase()} `)
       );
 
-      if (isUnnecessary) {
-        if (date === todayString) {
-          todayUnnecessaryExpense += amount;
-        } else {
-          past7DaysUnnecessaryTotal += amount;
-          uniqueDates.add(date);
-        }
-      }
+      const row = byCategory.get(category) || { category, isUnnecessary, today: 0, yesterday: 0 };
+      if (date === todayString) row.today += amount;
+      else row.yesterday += amount;
+      byCategory.set(category, row);
     });
 
-    const pastDaysCount = uniqueDates.size > 0 ? uniqueDates.size : 1;
-    const averageDailyUnnecessary = past7DaysUnnecessaryTotal / pastDaysCount;
-
-    const warningDiv = document.getElementById('expense-warning-status');
-    if (!warningDiv) return;
-
-    if (todayUnnecessaryExpense > averageDailyUnnecessary && todayUnnecessaryExpense > 0) {
-      const diff = todayUnnecessaryExpense - averageDailyUnnecessary;
-      warningDiv.style.display = 'block';
-      warningDiv.style.background = 'rgba(239, 68, 68, 0.2)';
-
-      warningDiv.innerHTML = `
-        <div class="scroll-text" style="text-align: left;">
-          🚨 <strong>সাবধান!</strong><br>
-          আজকের অপ্রয়োজনীয় খরচ গত ৭ দিনের গড়ের চেয়ে <strong style="color: #ef4444;">${convertToBanglaNumber(Math.round(diff))} ৳</strong> বেশি।<br>
-          <span style="font-size: 0.8rem; opacity: 0.8;">অপ্রয়োজনীয় খরচ কমান!</span>
-        </div>
-      `;
-    } else {
-      warningDiv.style.display = 'none';
-    }
+    renderExpenseSlider([...byCategory.values()].sort((a, b) => b.today - a.today));
 
   } catch (error) {
     console.error("দৈনিক খরচের সতর্কবার্তা চেক করতে সমস্যা:", error);
@@ -1324,20 +1656,18 @@ async function checkMonthlyExpenseAlert(uid) {
 
 
 // ============================================
-// 📌 সেকশন ১১: UTILITY FUNCTIONS + WALLET SYNC ENGINE + SAFE QUERY
+// 📌 সেকশন ১১: UTILITY + WALLET SYNC ENGINE + SAFE QUERY + USER NAME
 // ============================================
 
-/**
- * ✅ ১ ও ২) Smart Wallet Balance Sync Engine
- * - Transactions থেকে প্রতিটি ওয়ালেটের প্রত্যাশিত ব্যালেন্স হিসাব করে
- * - Firestore-এর balance-এর সাথে অমিল থাকলে batch update করে ঠিক করে
- * - force=false হলে 10 সেকেন্ডের cooldown (বারবার কল আটকায়)
- * - force=true হলে সাথে সাথে চলে (ম্যানুয়াল বাটন/কনসোল থেকে)
- * @returns {Promise<boolean>} কোনো ওয়ালেট আপডেট হয়েছে কিনা
- */
 async function syncWalletBalances(uid, { force = false } = {}) {
   if (!uid) return false;
   if (_walletSyncInFlight) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    console.warn('⚠️ অফলাইন — Wallet Sync বাদ');
+    window._lastSyncResult = { updated: false, changes: [], walletCount: 0, error: 'offline' };
+    return false;
+  }
+
   const now = Date.now();
   if (!force && now - _lastWalletSyncAt < 10000) return false;
 
@@ -1347,12 +1677,20 @@ async function syncWalletBalances(uid, { force = false } = {}) {
   try {
     const db = firebase.firestore();
     const userRef = db.collection('users').doc(uid);
-    const [wSnap, tSnap] = await Promise.all([
-      userRef.collection('wallets').get(),
-      userRef.collection('transactions').get()
-    ]);
 
-    if (wSnap.empty) return false;
+    const wSnap = await userRef.collection('wallets').get().catch(err => {
+      console.warn('Wallets fetch ব্যর্থ:', err.message);
+      return null;
+    });
+    const tSnap = await userRef.collection('transactions').get().catch(err => {
+      console.warn('Transactions fetch ব্যর্থ:', err.message);
+      return null;
+    });
+
+    if (!wSnap || !tSnap || wSnap.empty) {
+      window._lastSyncResult = { updated: false, changes: [], walletCount: 0, error: 'no-wallets' };
+      return false;
+    }
 
     const expected = {};
     wSnap.forEach(d => { expected[d.id] = 0; });
@@ -1363,7 +1701,6 @@ async function syncWalletBalances(uid, { force = false } = {}) {
       const cat = t.category || '';
       const type = t.type || '';
 
-      // ওয়ালেট টু ওয়ালেট ট্রান্সফার
       if (type === 'transfer' || cat === 'ওয়ালেট ট্রান্সফার') {
         const fromId = t.fromWalletId || t.fromWallet || t.walletId;
         const toId = t.toWalletId || t.toWallet || t.targetWalletId;
@@ -1386,34 +1723,46 @@ async function syncWalletBalances(uid, { force = false } = {}) {
     });
 
     const batch = db.batch();
-    let changed = 0;
+    const changes = [];
 
     wSnap.forEach(d => {
       const oldBal = Math.round((Number(d.data().balance) || 0) * 100) / 100;
       const newBal = Math.round((expected[d.id] || 0) * 100) / 100;
       if (Math.abs(oldBal - newBal) > 0.004) {
         batch.update(d.ref, { balance: newBal });
-        changed++;
+        changes.push({
+          name: d.data().name || 'ওয়ালেট',
+          oldBal,
+          newBal
+        });
         console.log(`🔧 ${d.data().name}: ${oldBal.toFixed(2)} → ${newBal.toFixed(2)}`);
       }
     });
 
-    if (changed > 0) {
+    if (changes.length > 0) {
       await batch.commit();
       updatedAny = true;
-      console.log(`✅ ${changed} টি ওয়ালেটের ব্যালেন্স ঠিক করা হয়েছে।`);
+      console.log(`✅ ${changes.length} টি ওয়ালেটের ব্যালেন্স ঠিক করা হয়েছে।`);
     }
+
+    window._lastSyncResult = {
+      updated: changes.length > 0,
+      changes,
+      walletCount: wSnap.size,
+      error: null,
+      at: Date.now()
+    };
 
     _lastWalletSyncAt = Date.now();
   } catch (e) {
     console.error('Wallet sync error:', e);
+    window._lastSyncResult = { updated: false, changes: [], walletCount: 0, error: e.message || 'unknown' };
   } finally {
     _walletSyncInFlight = false;
   }
   return updatedAny;
 }
 
-// ✅ ম্যানুয়াল Sync ফাংশন (বাটন / Console থেকে)
 window.forceSyncWallets = async function () {
   if (!currentUser) {
     alert('প্রথমে লগইন করুন!');
@@ -1447,19 +1796,14 @@ window.forceSyncWallets = async function () {
   );
 };
 
-// ✅ ৩) Safe Query Helper (Composite Index এরর এলে JS ফলব্যাক)
-// ব্যবহার: await window.safeTxQuery(uid, [{field:'type',op:'==',val:'expense'}, {field:'date',op:'>=',val:'2025-01-01'}])
 window.safeTxQuery = async function (uid, constraints = []) {
   const col = firebase.firestore().collection('users').doc(uid).collection('transactions');
 
-  // প্রথম চেষ্টা: সব constraint সহ
   let q = col;
-  const jsFilters = [];
   constraints.forEach(c => {
     try {
       if (c.op && c.val !== undefined) {
         q = q.where(c.field, c.op, c.val);
-        jsFilters.push(c);
       }
     } catch (e) {}
   });
@@ -1469,9 +1813,8 @@ window.safeTxQuery = async function (uid, constraints = []) {
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (err) {
     if (err && err.code === 'failed-precondition') {
-      console.warn('⚠️ Composite index নেই — date/সর্বশেষ ফিল্টারে ফলব্যাক করা হচ্ছে।');
+      console.warn('⚠️ Composite index নেই — date-ভিত্তিক ফলব্যাক');
 
-      // ফলব্যাক: শুধু প্রথম date constraint (যদি থাকে) দিয়ে query, বাকিগুলো JS-এ
       const dateCons = constraints.find(c => c.field === 'date' && (c.op === '>=' || c.op === '>'));
       let fallbackQ = col;
       if (dateCons) fallbackQ = fallbackQ.where('date', dateCons.op, dateCons.val);
@@ -1502,7 +1845,7 @@ window.safeTxQuery = async function (uid, constraints = []) {
 
 
 // ============================================
-// 📌 Utility Functions (আগের মতো)
+// 📌 Utility Functions
 // ============================================
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -1547,9 +1890,9 @@ function showUserName(user) {
       <i class="fas fa-user-circle" style="font-size: 2.2rem; color: var(--primary);"></i>
       <div class="profile-name-row">
         <strong>${escapeHtml(finalName)}</strong>
-        <i class="fas fa-sign-in-alt"></i>
       </div>
     `;
+    userNameDiv.style.cursor = 'default';
   }
 
   if (user.displayName) {
