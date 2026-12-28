@@ -1,14 +1,7 @@
 // ============================================
-// main.js — সম্পূর্ণ (Round-7 Final)
-//
-// 🎯 বর্তমান আচরণ:
-//  • প্ল্যান বদলালে ডেটা/দিন-গণনা অক্ষুণ্ণ
-//  • শুধু transfer-এ auto-reset (lastTransferredCount = totalDone)
-//  • প্ল্যান current cycleDone-এর নিচে নামালে transfer UI সাথে সাথে দেখাবে
-//  • চক্রের ভেতরের দিন = totalDone - lastTransferredCount
-//  • দিনের টাকা = ২ × চক্র-দিন
+// main.js — সম্পূর্ণ (Final: Index-Free Alert + Auto Wallet Sync)
 // ============================================
-//
+
 // সূচিপত্র:
 //  সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
 //  সেকশন ০২: AUTH CHECK & INITIALIZATION
@@ -65,6 +58,9 @@ firebase.auth().onAuthStateChanged(user => {
   }
   currentUser = user;
 
+  // ✅ একবারের Wallet Sync — Cash Wallet-এর ভুল balance অটো ঠিক করবে
+  syncWalletBalancesOnce(user.uid);
+
   const initDashboard = () => {
     const dashBtn = document.getElementById('nav-dashboard');
     if (dashBtn && typeof activate === 'function') {
@@ -92,6 +88,74 @@ firebase.auth().onAuthStateChanged(user => {
     }
   }, 60000);
 });
+
+// ✅ একবারের Wallet Balance Sync (localStorage guard সহ)
+async function syncWalletBalancesOnce(uid) {
+  const flagKey = 'wallet_sync_v2_done_' + uid;
+  if (localStorage.getItem(flagKey)) return;
+
+  try {
+    const db = firebase.firestore();
+    const userRef = db.collection('users').doc(uid);
+    const [wSnap, tSnap] = await Promise.all([
+      userRef.collection('wallets').get(),
+      userRef.collection('transactions').get()
+    ]);
+
+    if (wSnap.empty) return;
+
+    const expected = {};
+    wSnap.forEach(d => { expected[d.id] = 0; });
+
+    tSnap.forEach(d => {
+      const t = d.data();
+      const amt = Number(t.amount) || 0;
+      const cat = t.category || '';
+      const type = t.type || '';
+
+      // ওয়ালেট টু ওয়ালেট ট্রান্সফার: দুই ওয়ালেটেই সমন্বয়
+      if (type === 'transfer' || cat === 'ওয়ালেট ট্রান্সফার') {
+        const fromId = t.fromWalletId || t.walletId;
+        const toId = t.toWalletId || t.targetWalletId;
+        if (fromId && (fromId in expected)) expected[fromId] -= amt;
+        if (toId && (toId in expected)) expected[toId] += amt;
+        return;
+      }
+
+      const wid = t.walletId;
+      if (!wid || !(wid in expected)) return;
+
+      let eff = type;
+      if (cat === 'সঞ্চয়') eff = 'expense';
+      if (cat === 'সঞ্চয় ট্রান্সফার') eff = 'income';
+      if (cat === 'লোন গ্রহণ') eff = 'income';
+      if (cat === 'লোন পরিশোধ') eff = 'expense';
+
+      if (eff === 'income') expected[wid] += amt;
+      else if (eff === 'expense') expected[wid] -= amt;
+    });
+
+    const batch = db.batch();
+    let changed = 0;
+    wSnap.forEach(d => {
+      const oldBal = Math.round((Number(d.data().balance) || 0) * 100) / 100;
+      const newBal = Math.round((expected[d.id] || 0) * 100) / 100;
+      if (Math.abs(oldBal - newBal) > 0.004) {
+        batch.update(d.ref, { balance: newBal });
+        changed++;
+      }
+    });
+
+    if (changed > 0) {
+      await batch.commit();
+      console.log(`✅ ${changed} টি ওয়ালেটের balance ঠিক করা হয়েছে।`);
+    }
+    localStorage.setItem(flagKey, '1');
+  } catch (e) {
+    console.error('Wallet sync error:', e);
+  }
+}
+
 
 document.addEventListener('DOMContentLoaded', function () {
   const cards = document.querySelectorAll('.summary-card');
@@ -679,18 +743,15 @@ async function deleteWallet(id) {
 // 📌 সেকশন ০৮: SAVINGS PLAN SETTINGS
 // ============================================
 
-// ৮.১) প্ল্যানের দিন
 function getSavingsPlanDays(userData) {
   const n = Math.floor(Number(userData && userData.savingsPlanDays));
   return (Number.isFinite(n) && n > 0) ? n : DEFAULT_SAVINGS_PLAN_DAYS;
 }
 
-// ৮.১ক) দিনের সঞ্চয়ের টাকা: ২ × দিন
 function savingsDayAmount(day) {
   return 2 * day;
 }
 
-// ৮.১খ) প্রথম n দিনের মোট = ২+৪+৬+…+২n = n(n+1)
 function savingsExpectedTotal(n) {
   const k = Math.max(0, Math.floor(Number(n) || 0));
   return k * (k + 1);
@@ -701,14 +762,12 @@ function savingsShortfall(daysDone, actualSaved) {
   return diff > 0.004 ? diff : 0;
 }
 
-// ৮.১গ) চক্রের ভেতরের দিন সংখ্যা
 function currentCycleDay(totalDone, lastTransferredCount) {
   const start = Math.max(0, Math.floor(Number(lastTransferredCount) || 0));
   const total = Math.max(0, Math.floor(Number(totalDone) || 0));
   return Math.max(0, total - start);
 }
 
-// ৮.২) ১…N দিনের টেবিল
 function renderSavingsDayGrid() {
   const grid = document.getElementById('savingsDayGrid');
   const input = document.getElementById('savingsPlanDaysInput');
@@ -773,7 +832,6 @@ function renderSavingsDayGrid() {
   };
 }
 
-// ৮.৩) ট্যাপে টিক দেওয়া/তোলা
 async function toggleSavingsDay(day) {
   if (!currentUser || !Number.isInteger(day)) return;
   if (_tickInFlight.has(day)) return;
@@ -799,7 +857,6 @@ async function toggleSavingsDay(day) {
   }
 }
 
-// ৮.৪) প্ল্যান ও টিক লোড — overflow সতর্কতা সহ
 window.loadSavingsPlanPanel = async function () {
   const input = document.getElementById('savingsPlanDaysInput');
   const info = document.getElementById('savingsPlanInfo');
@@ -873,7 +930,6 @@ window.loadSavingsPlanPanel = async function () {
   }
 };
 
-// ৮.৫) প্ল্যান সংরক্ষণ — ম্যানুয়াল রিসেট নেই, ডেটা অক্ষুণ্ণ
 window.saveSavingsPlan = async function () {
   const input = document.getElementById('savingsPlanDaysInput');
   const btn = document.getElementById('saveSavingsPlanBtn');
@@ -895,7 +951,6 @@ window.saveSavingsPlan = async function () {
 
   if (btn) btn.disabled = true;
   try {
-    // শুধু plan + ticks সেভ — lastTransferredCount স্পর্শ করা হয় না
     const cleanedTicks = Array.from(savingsTicks).filter(d => d <= days);
     const removedCount = savingsTicks.size - cleanedTicks.length;
 
@@ -992,7 +1047,6 @@ function updateSavingsUI(isEnabled, uid) {
   }
 }
 
-// cycleDone-ভিত্তিক transfer + wallet dropdown
 async function checkTodaySavingFromTransactions(uid) {
   const now = new Date();
   const year = now.getFullYear();
@@ -1044,7 +1098,6 @@ async function checkTodaySavingFromTransactions(uid) {
     const planDays = getSavingsPlanDays(userData);
     const cycleDone = currentCycleDay(totalDone, lastTransferredCount);
 
-    // transfer কন্ডিশন: cycleDone >= planDays
     if (cycleDone >= planDays && currentSavingsBalance > 0) {
 
       let wallets = [];
@@ -1150,7 +1203,6 @@ async function checkTodaySavingFromTransactions(uid) {
               balance: firebase.firestore.FieldValue.increment(freshBalance)
             });
 
-            // একমাত্র auto-reset: transfer-এ lastTransferredCount = latestTotalDone
             transaction.update(userRef, {
               totalTransferredSavings: latestTransferred + freshBalance,
               lastTransferredCount: latestTotalDone
@@ -1194,7 +1246,6 @@ async function checkTodaySavingFromTransactions(uid) {
       return;
     }
 
-    // ---- সাধারণ অবস্থা ----
     const shortfall = savingsShortfall(cycleDone, currentSavingsBalance);
     const shortfallText = shortfall > 0
       ? ` আগের ঘাটতি: <strong>${formatTakaSmart(shortfall)} ৳</strong>।`
@@ -1227,6 +1278,7 @@ async function checkTodaySavingFromTransactions(uid) {
 
 // ============================================
 // 📌 সেকশন ১০: SMART DAILY EXPENSE ALERT
+// ✅ কম্পোজিট ইনডেক্স ছাড়াই চলে (শুধু date দিয়ে query, type JS-এ ফিল্টার)
 // ============================================
 async function checkMonthlyExpenseAlert(uid) {
   if (!uid) return;
@@ -1247,21 +1299,23 @@ async function checkMonthlyExpenseAlert(uid) {
   try {
     const transactionsRef = firebase.firestore().collection("users").doc(uid).collection("transactions");
 
+    // ✅ শুধু date দিয়ে query — type JS-এ ফিল্টার করা হবে (Index লাগবে না)
     const snapshot = await transactionsRef
-      .where("type", "==", "expense")
       .where("date", ">=", past7DaysString)
-      .where("date", "<=", todayString)
       .get();
 
     let todayUnnecessaryExpense = 0;
     let past7DaysUnnecessaryTotal = 0;
-    let uniqueDates = new Set();
+    const uniqueDates = new Set();
 
     snapshot.forEach(doc => {
       const data = doc.data();
+      if (data.type !== "expense") return;
+      const date = data.date;
+      if (!date || date > todayString) return;
+
       const amount = Number(data.amount) || 0;
       const category = data.category || '';
-      const date = data.date;
 
       const isUnnecessary = UNNECESSARY_CATEGORIES.some(unc =>
         category.toLowerCase().includes(unc.toLowerCase())
@@ -1277,7 +1331,7 @@ async function checkMonthlyExpenseAlert(uid) {
       }
     });
 
-    let pastDaysCount = uniqueDates.size > 0 ? uniqueDates.size : 1;
+    const pastDaysCount = uniqueDates.size > 0 ? uniqueDates.size : 1;
     const averageDailyUnnecessary = past7DaysUnnecessaryTotal / pastDaysCount;
 
     const warningDiv = document.getElementById('expense-warning-status');
@@ -1301,9 +1355,6 @@ async function checkMonthlyExpenseAlert(uid) {
 
   } catch (error) {
     console.error("দৈনিক খরচের সতর্কবার্তা চেক করতে সমস্যা:", error);
-    if (error?.code === 'failed-precondition') {
-      console.warn('⚠️ Firestore Composite Index দরকার (transactions: type ↑, date ↑)। কনসোলের লিংক থেকে তৈরি করুন:', error.message);
-    }
   }
 }
 
@@ -1327,7 +1378,6 @@ function convertToBanglaNumber(number) {
   return String(number).replace(/[0-9]/g, d => banglaDigits[d]);
 }
 
-// ওয়ালেটের ব্যালেন্স: সবসময় ২ ডিজিট
 function formatTaka(number) {
   let n = Number(number);
   if (!Number.isFinite(n)) n = 0;
@@ -1336,7 +1386,6 @@ function formatTaka(number) {
   return convertToBanglaNumber(n.toFixed(2));
 }
 
-// সঞ্চয়ের অঙ্ক: পূর্ণসংখ্যায় দশমিক নেই, নাহলে ২ ডিজিট
 function formatTakaSmart(number) {
   let n = Number(number);
   if (!Number.isFinite(n)) n = 0;
