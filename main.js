@@ -1,5 +1,5 @@
 // ============================================
-// main.js — সম্পূর্ণ (Final: Index-Free Alert + Auto Wallet Sync)
+// main.js — সম্পূর্ণ (Final: Smart Auto-Sync + Manual Sync + Index-Safe Query)
 // ============================================
 
 // সূচিপত্র:
@@ -9,11 +9,11 @@
 //  সেকশন ০৪: SETTINGS PAGE
 //  সেকশন ০৫: TAB & TYPE SWITCHER
 //  সেকশন ০৬: CATEGORY FUNCTIONS
-//  সেকশন ০৭: WALLET FUNCTIONS
+//  সেকশন ০৭: WALLET FUNCTIONS (Sync Button সহ)
 //  সেকশন ০৮: SAVINGS PLAN SETTINGS
 //  সেকশন ০৯: SAVINGS SETTINGS (সাইডবার)
-//  সেকশন ১০: SMART DAILY EXPENSE ALERT
-//  সেকশন ১১: UTILITY FUNCTIONS
+//  সেকশন ১০: SMART DAILY EXPENSE ALERT (Index-Free)
+//  সেকশন ১১: UTILITY FUNCTIONS + SAFE QUERY + WALLET SYNC ENGINE
 // ============================================
 
 
@@ -32,6 +32,10 @@ let savingsTicks = new Set();
 const DEFAULT_SAVINGS_PLAN_DAYS = 100;
 window.currentCategoryList = [];
 window.currentWalletList = [];
+
+// Wallet sync state
+let _walletSyncInFlight = false;
+let _lastWalletSyncAt = 0;
 
 
 // ============================================
@@ -58,8 +62,18 @@ firebase.auth().onAuthStateChanged(user => {
   }
   currentUser = user;
 
-  // ✅ একবারের Wallet Sync — Cash Wallet-এর ভুল balance অটো ঠিক করবে
-  syncWalletBalancesOnce(user.uid);
+  // ✅ ১) Smart Auto Wallet Sync — অমিল থাকলেই ঠিক করে দেবে
+  syncWalletBalances(user.uid, { force: false })
+    .then(updated => {
+      if (updated && typeof loadDashboardSummary === 'function') {
+        // Dashboard দৃশ্যমান থাকলে নতুন balance দেখাতে reload
+        const activeNav = document.querySelector('.menu-button.active');
+        if (activeNav && activeNav.id === 'nav-dashboard') {
+          setTimeout(() => loadDashboardSummary(), 150);
+        }
+      }
+    })
+    .catch(() => {});
 
   const initDashboard = () => {
     const dashBtn = document.getElementById('nav-dashboard');
@@ -88,73 +102,6 @@ firebase.auth().onAuthStateChanged(user => {
     }
   }, 60000);
 });
-
-// ✅ একবারের Wallet Balance Sync (localStorage guard সহ)
-async function syncWalletBalancesOnce(uid) {
-  const flagKey = 'wallet_sync_v2_done_' + uid;
-  if (localStorage.getItem(flagKey)) return;
-
-  try {
-    const db = firebase.firestore();
-    const userRef = db.collection('users').doc(uid);
-    const [wSnap, tSnap] = await Promise.all([
-      userRef.collection('wallets').get(),
-      userRef.collection('transactions').get()
-    ]);
-
-    if (wSnap.empty) return;
-
-    const expected = {};
-    wSnap.forEach(d => { expected[d.id] = 0; });
-
-    tSnap.forEach(d => {
-      const t = d.data();
-      const amt = Number(t.amount) || 0;
-      const cat = t.category || '';
-      const type = t.type || '';
-
-      // ওয়ালেট টু ওয়ালেট ট্রান্সফার: দুই ওয়ালেটেই সমন্বয়
-      if (type === 'transfer' || cat === 'ওয়ালেট ট্রান্সফার') {
-        const fromId = t.fromWalletId || t.walletId;
-        const toId = t.toWalletId || t.targetWalletId;
-        if (fromId && (fromId in expected)) expected[fromId] -= amt;
-        if (toId && (toId in expected)) expected[toId] += amt;
-        return;
-      }
-
-      const wid = t.walletId;
-      if (!wid || !(wid in expected)) return;
-
-      let eff = type;
-      if (cat === 'সঞ্চয়') eff = 'expense';
-      if (cat === 'সঞ্চয় ট্রান্সফার') eff = 'income';
-      if (cat === 'লোন গ্রহণ') eff = 'income';
-      if (cat === 'লোন পরিশোধ') eff = 'expense';
-
-      if (eff === 'income') expected[wid] += amt;
-      else if (eff === 'expense') expected[wid] -= amt;
-    });
-
-    const batch = db.batch();
-    let changed = 0;
-    wSnap.forEach(d => {
-      const oldBal = Math.round((Number(d.data().balance) || 0) * 100) / 100;
-      const newBal = Math.round((expected[d.id] || 0) * 100) / 100;
-      if (Math.abs(oldBal - newBal) > 0.004) {
-        batch.update(d.ref, { balance: newBal });
-        changed++;
-      }
-    });
-
-    if (changed > 0) {
-      await batch.commit();
-      console.log(`✅ ${changed} টি ওয়ালেটের balance ঠিক করা হয়েছে।`);
-    }
-    localStorage.setItem(flagKey, '1');
-  } catch (e) {
-    console.error('Wallet sync error:', e);
-  }
-}
 
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -230,7 +177,6 @@ function activate(button, sectionName) {
 // ============================================
 // 📌 সেকশন ০৪: SETTINGS PAGE (Button Based)
 // ============================================
-
 function loadSettingsPage() {
   const content = document.getElementById('content');
   if (!content) return;
@@ -571,13 +517,21 @@ async function deleteCategory(id) {
 
 
 // ============================================
-// 📌 সেকশন ০৭: WALLET FUNCTIONS
+// 📌 সেকশন ০৭: WALLET FUNCTIONS (Sync Button সহ)
 // ============================================
 async function loadWalletsToSelect() {
   const container = document.getElementById('walletListContainer');
   if (!container || !currentUser) return;
 
-  container.innerHTML = '<p style="color:#aaa; text-align:center;">লোড হচ্ছে...</p>';
+  // ✅ ২) Manual Sync বাটন (ওয়ালেট লিস্টের উপরে)
+  container.innerHTML = `
+    <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <button onclick="window.forceSyncWallets()" style="background:#0ea5e9; border:none; color:#fff; padding:7px 12px; border-radius:8px; cursor:pointer; font-weight:700; font-size:13px;">
+        <i class="fas fa-sync-alt"></i> ব্যালেন্স Sync করুন
+      </button>
+    </div>
+    <p style="color:#aaa; text-align:center;">লোড হচ্ছে...</p>
+  `;
 
   try {
     const snapshot = await firebase.firestore()
@@ -588,9 +542,22 @@ async function loadWalletsToSelect() {
     window.currentWalletList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     window.currentWalletList.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
 
+    // বাটন রেখে তালিকা রেন্ডার
+    const syncBar = document.createElement('div');
+    syncBar.style.cssText = 'display:flex; justify-content:flex-end; margin-bottom:8px;';
+    syncBar.innerHTML = `
+      <button onclick="window.forceSyncWallets()" style="background:#0ea5e9; border:none; color:#fff; padding:7px 12px; border-radius:8px; cursor:pointer; font-weight:700; font-size:13px;">
+        <i class="fas fa-sync-alt"></i> ব্যালেন্স Sync করুন
+      </button>
+    `;
     container.innerHTML = '';
+    container.appendChild(syncBar);
+
     if (window.currentWalletList.length === 0) {
-      container.innerHTML = '<p style="color:#aaa; text-align:center;">কোনো ওয়ালেট নেই।</p>';
+      const empty = document.createElement('p');
+      empty.style.cssText = 'color:#aaa; text-align:center;';
+      empty.textContent = 'কোনো ওয়ালেট নেই।';
+      container.appendChild(empty);
       return;
     }
 
@@ -742,7 +709,6 @@ async function deleteWallet(id) {
 // ============================================
 // 📌 সেকশন ০৮: SAVINGS PLAN SETTINGS
 // ============================================
-
 function getSavingsPlanDays(userData) {
   const n = Math.floor(Number(userData && userData.savingsPlanDays));
   return (Number.isFinite(n) && n > 0) ? n : DEFAULT_SAVINGS_PLAN_DAYS;
@@ -1277,8 +1243,7 @@ async function checkTodaySavingFromTransactions(uid) {
 
 
 // ============================================
-// 📌 সেকশন ১০: SMART DAILY EXPENSE ALERT
-// ✅ কম্পোজিট ইনডেক্স ছাড়াই চলে (শুধু date দিয়ে query, type JS-এ ফিল্টার)
+// 📌 সেকশন ১০: SMART DAILY EXPENSE ALERT (Index-Free)
 // ============================================
 async function checkMonthlyExpenseAlert(uid) {
   if (!uid) return;
@@ -1299,7 +1264,6 @@ async function checkMonthlyExpenseAlert(uid) {
   try {
     const transactionsRef = firebase.firestore().collection("users").doc(uid).collection("transactions");
 
-    // ✅ শুধু date দিয়ে query — type JS-এ ফিল্টার করা হবে (Index লাগবে না)
     const snapshot = await transactionsRef
       .where("date", ">=", past7DaysString)
       .get();
@@ -1360,7 +1324,185 @@ async function checkMonthlyExpenseAlert(uid) {
 
 
 // ============================================
-// 📌 সেকশন ১১: UTILITY FUNCTIONS
+// 📌 সেকশন ১১: UTILITY FUNCTIONS + WALLET SYNC ENGINE + SAFE QUERY
+// ============================================
+
+/**
+ * ✅ ১ ও ২) Smart Wallet Balance Sync Engine
+ * - Transactions থেকে প্রতিটি ওয়ালেটের প্রত্যাশিত ব্যালেন্স হিসাব করে
+ * - Firestore-এর balance-এর সাথে অমিল থাকলে batch update করে ঠিক করে
+ * - force=false হলে 10 সেকেন্ডের cooldown (বারবার কল আটকায়)
+ * - force=true হলে সাথে সাথে চলে (ম্যানুয়াল বাটন/কনসোল থেকে)
+ * @returns {Promise<boolean>} কোনো ওয়ালেট আপডেট হয়েছে কিনা
+ */
+async function syncWalletBalances(uid, { force = false } = {}) {
+  if (!uid) return false;
+  if (_walletSyncInFlight) return false;
+  const now = Date.now();
+  if (!force && now - _lastWalletSyncAt < 10000) return false;
+
+  _walletSyncInFlight = true;
+  let updatedAny = false;
+
+  try {
+    const db = firebase.firestore();
+    const userRef = db.collection('users').doc(uid);
+    const [wSnap, tSnap] = await Promise.all([
+      userRef.collection('wallets').get(),
+      userRef.collection('transactions').get()
+    ]);
+
+    if (wSnap.empty) return false;
+
+    const expected = {};
+    wSnap.forEach(d => { expected[d.id] = 0; });
+
+    tSnap.forEach(d => {
+      const t = d.data();
+      const amt = Number(t.amount) || 0;
+      const cat = t.category || '';
+      const type = t.type || '';
+
+      // ওয়ালেট টু ওয়ালেট ট্রান্সফার
+      if (type === 'transfer' || cat === 'ওয়ালেট ট্রান্সফার') {
+        const fromId = t.fromWalletId || t.fromWallet || t.walletId;
+        const toId = t.toWalletId || t.toWallet || t.targetWalletId;
+        if (fromId && (fromId in expected)) expected[fromId] -= amt;
+        if (toId && (toId in expected)) expected[toId] += amt;
+        return;
+      }
+
+      const wid = t.walletId;
+      if (!wid || !(wid in expected)) return;
+
+      let eff = type;
+      if (cat === 'সঞ্চয়') eff = 'expense';
+      if (cat === 'সঞ্চয় ট্রান্সফার') eff = 'income';
+      if (cat === 'লোন গ্রহণ') eff = 'income';
+      if (cat === 'লোন পরিশোধ') eff = 'expense';
+
+      if (eff === 'income') expected[wid] += amt;
+      else if (eff === 'expense') expected[wid] -= amt;
+    });
+
+    const batch = db.batch();
+    let changed = 0;
+
+    wSnap.forEach(d => {
+      const oldBal = Math.round((Number(d.data().balance) || 0) * 100) / 100;
+      const newBal = Math.round((expected[d.id] || 0) * 100) / 100;
+      if (Math.abs(oldBal - newBal) > 0.004) {
+        batch.update(d.ref, { balance: newBal });
+        changed++;
+        console.log(`🔧 ${d.data().name}: ${oldBal.toFixed(2)} → ${newBal.toFixed(2)}`);
+      }
+    });
+
+    if (changed > 0) {
+      await batch.commit();
+      updatedAny = true;
+      console.log(`✅ ${changed} টি ওয়ালেটের ব্যালেন্স ঠিক করা হয়েছে।`);
+    }
+
+    _lastWalletSyncAt = Date.now();
+  } catch (e) {
+    console.error('Wallet sync error:', e);
+  } finally {
+    _walletSyncInFlight = false;
+  }
+  return updatedAny;
+}
+
+// ✅ ম্যানুয়াল Sync ফাংশন (বাটন / Console থেকে)
+window.forceSyncWallets = async function () {
+  if (!currentUser) {
+    alert('প্রথমে লগইন করুন!');
+    return;
+  }
+
+  const statusEl = document.getElementById('statusMsg');
+  const showMsg = (text, color) => {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.style.color = color || '#10b981';
+    setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+  };
+
+  showMsg('🔄 ব্যালেন্স Sync হচ্ছে...', '#38bdf8');
+
+  const updated = await syncWalletBalances(currentUser.uid, { force: true });
+
+  if (typeof loadWalletsToSelect === 'function') {
+    await loadWalletsToSelect();
+  }
+
+  const activeNav = document.querySelector('.menu-button.active');
+  if (activeNav && activeNav.id === 'nav-dashboard' && typeof loadDashboardSummary === 'function') {
+    loadDashboardSummary();
+  }
+
+  showMsg(
+    updated ? '✅ ওয়ালেট ব্যালেন্স Sync সম্পন্ন হয়েছে!' : '✅ সব ব্যালেন্স আগে থেকেই ঠিক আছে।',
+    '#10b981'
+  );
+};
+
+// ✅ ৩) Safe Query Helper (Composite Index এরর এলে JS ফলব্যাক)
+// ব্যবহার: await window.safeTxQuery(uid, [{field:'type',op:'==',val:'expense'}, {field:'date',op:'>=',val:'2025-01-01'}])
+window.safeTxQuery = async function (uid, constraints = []) {
+  const col = firebase.firestore().collection('users').doc(uid).collection('transactions');
+
+  // প্রথম চেষ্টা: সব constraint সহ
+  let q = col;
+  const jsFilters = [];
+  constraints.forEach(c => {
+    try {
+      if (c.op && c.val !== undefined) {
+        q = q.where(c.field, c.op, c.val);
+        jsFilters.push(c);
+      }
+    } catch (e) {}
+  });
+
+  try {
+    const snap = await q.get();
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    if (err && err.code === 'failed-precondition') {
+      console.warn('⚠️ Composite index নেই — date/সর্বশেষ ফিল্টারে ফলব্যাক করা হচ্ছে।');
+
+      // ফলব্যাক: শুধু প্রথম date constraint (যদি থাকে) দিয়ে query, বাকিগুলো JS-এ
+      const dateCons = constraints.find(c => c.field === 'date' && (c.op === '>=' || c.op === '>'));
+      let fallbackQ = col;
+      if (dateCons) fallbackQ = fallbackQ.where('date', dateCons.op, dateCons.val);
+
+      const snap = await fallbackQ.get();
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      return rows.filter(row => {
+        return constraints.every(c => {
+          const v = row[c.field];
+          const target = c.val;
+          switch (c.op) {
+            case '==': return v == target;
+            case '!=': return v != target;
+            case '>=': return v >= target;
+            case '<=': return v <= target;
+            case '>': return v > target;
+            case '<': return v < target;
+            case 'array-contains': return Array.isArray(v) && v.includes(target);
+            default: return true;
+          }
+        });
+      });
+    }
+    throw err;
+  }
+};
+
+
+// ============================================
+// 📌 Utility Functions (আগের মতো)
 // ============================================
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
