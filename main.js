@@ -1,45 +1,25 @@
 // ============================================
-// main.js — সম্পূর্ণ (Fixed Version + Final Polish)
+// main.js — সম্পূর্ণ (Round-7 Final)
 //
-// 🆕 নতুন ফিচার:
-//  ✅ সেটিংসে ২টি মূল বাটন: [ক্যাটাগরি / ওয়ালেট] ও [সঞ্চয় প্ল্যান]
-//     (শুরুতে কোনো অংশ খোলা থাকে না; ক্লিকে খোলে, আবার ক্লিকে বন্ধ)
-//  ✅ সঞ্চয় প্ল্যানের দিন ইনপুট (যেমন ৮০/১০০) + ১…N দিনের গ্রিড, ট্যাপ করে টিক (Firestore-এ সেভ)
-//  ✅ প্ল্যানের দিন পূর্ণ হলে ওয়ালেট ট্রান্সফার অপশন (আগে ১০০ ফিক্সড ছিল)
-//
-// 🛡️ ফিক্স (সেকশন অনুযায়ী):
-//  সেকশন ০১: expenseAlertInterval ও গ্রিড debounce ভ্যারিয়েবল
-//  সেকশন ০২: setInterval leak — পুরনো interval clear + সবসময় ফ্রেশ uid + ট্যাব হিডেনে স্কিপ; লগআউটে state রিসেট
-//  সেকশন ০৩: সেকশনের নাম escapeHtml (XSS)
-//  সেকশন ০৫: setCategoryType — রঙ inline style দিয়ে, .active শুধু অবস্থা চিহ্ন
-//  সেকশন ০৬: নাম escape (XSS), এডিটে ডুপ্লিকেট চেক, ডিলিটে সারাংশ সহ সতর্কতা (লেনদেন/ওয়ালেট অক্ষুণ্ণ),
-//            বাটন disable, null-check
-//  সেকশন ০৭: নাম/অ্যাকাউন্ট escape, ব্যালেন্স ২ দশমিকে, ডিলিটে ব্যালেন্স সতর্কতা,
-//            এডিটে ডুপ্লিকেট চেক ও Cancel করলে পুরো এডিট বাতিল
-//  সেকশন ০৮: গ্রিড debounce (২৫০ms); প্ল্যান কমালে প্ল্যানের বাইরের টিক বাদ
-//  সেকশন ০৯: ট্রান্সফারের সময় ফ্রেশ ব্যালেন্স পড়া; ✅ { once: true } সরানো — ব্যর্থ হলে বাটন আবার কাজ করে
-//  সেকশন ১১: escapeHtml, টাকা ২ দশমিকে দেখানোর হেল্পার formatTaka()
+// 🎯 বর্তমান আচরণ:
+//  • প্ল্যান বদলালে ডেটা/দিন-গণনা অক্ষুণ্ণ
+//  • শুধু transfer-এ auto-reset (lastTransferredCount = totalDone)
+//  • প্ল্যান current cycleDone-এর নিচে নামালে transfer UI সাথে সাথে দেখাবে
+//  • চক্রের ভেতরের দিন = totalDone - lastTransferredCount
+//  • দিনের টাকা = ২ × চক্র-দিন
 // ============================================
 //
 // সূচিপত্র:
 //  সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
 //  সেকশন ০২: AUTH CHECK & INITIALIZATION
 //  সেকশন ০৩: SECTION ACTIVATION
-//  সেকশন ০৪: 🔧 SETTINGS PAGE (Button Based)
-//     ৪.১  loadSettingsPage()      — ২টি মূল বাটন + ম্যানেজ অংশ + সঞ্চয় প্ল্যান অংশের HTML
-//     ৪.২  showSettingsMain()      — 🆕 মূল ২টি বাটনের সুইচার (ক্লিকে খোলে/বন্ধ)
-//     ৪.৩  showSettingsTab()       — 🔧 ক্যাটাগরি/ওয়ালেট সাব-বাটনের সুইচার (ক্লিকে খোলে/বন্ধ)
-//  সেকশন ০৫: TAB & TYPE SWITCHER (আয়/ব্যয় ক্যাটাগরি টাইপ)
-//  সেকশন ০৬: CATEGORY FUNCTIONS (Add, Edit, Delete)
-//  সেকশন ০৭: WALLET FUNCTIONS (Add, Edit, Delete)
-//  সেকশন ০৮: 🆕 SAVINGS PLAN SETTINGS (সঞ্চয় প্ল্যানের দিন)
-//     ৮.১  getSavingsPlanDays()    — প্ল্যানের দিন (না থাকলে ডিফল্ট ১০০)
-//     ৮.২  renderSavingsDayGrid()  — ১…N দিনের গ্রিড আঁকা
-//     ৮.৩  toggleSavingsDay()      — ট্যাপে টিক দেওয়া/তোলা + Firestore সেভ (savingsPlanTicks)
-//     ৮.৪  loadSavingsPlanPanel()  — প্ল্যান ও টিক লোড, সম্পন্ন/বাকি দিন দেখানো
-//     ৮.৫  saveSavingsPlan()       — দিন সংরক্ষণ (savingsPlanDays)
-//  সেকশন ০৯: 🔧 SAVINGS SETTINGS (সাইডবার সঞ্চয় স্ট্যাটাস, ট্রান্সফার মাইলফলক প্ল্যানের দিন অনুযায়ী)
-//  সেকশন ১০: SMART DAILY EXPENSE ALERT (গত ৭ দিনের অপ্রয়োজনীয় খরচের গড় তুলনা)
+//  সেকশন ০৪: SETTINGS PAGE
+//  সেকশন ০৫: TAB & TYPE SWITCHER
+//  সেকশন ০৬: CATEGORY FUNCTIONS
+//  সেকশন ০৭: WALLET FUNCTIONS
+//  সেকশন ০৮: SAVINGS PLAN SETTINGS
+//  সেকশন ০৯: SAVINGS SETTINGS (সাইডবার)
+//  সেকশন ১০: SMART DAILY EXPENSE ALERT
 //  সেকশন ১১: UTILITY FUNCTIONS
 // ============================================
 
@@ -50,8 +30,13 @@
 let currentUser = null;
 let currentManageType = 'income';
 let savingsSettingsLoadedFor = null;
-let expenseAlertInterval = null;    // interval track (leak রোধ)
-let _savingsGridDebounce = null;    // গ্রিড রেন্ডার debounce টাইমার
+let expenseAlertInterval = null;
+let _savingsGridDebounce = null;
+let _savingsPanelLoading = false;
+let _savingsPanelReload = false;
+let _tickInFlight = new Set();
+let savingsTicks = new Set();
+const DEFAULT_SAVINGS_PLAN_DAYS = 100;
 window.currentCategoryList = [];
 window.currentWalletList = [];
 
@@ -60,12 +45,19 @@ window.currentWalletList = [];
 // 📌 সেকশন ০২: AUTH CHECK & INITIALIZATION
 // ============================================
 firebase.auth().onAuthStateChanged(user => {
-  // লগআউট → সব interval ও state পরিষ্কার
   if (!user) {
     if (expenseAlertInterval) {
       clearInterval(expenseAlertInterval);
       expenseAlertInterval = null;
     }
+    if (_savingsGridDebounce) {
+      clearTimeout(_savingsGridDebounce);
+      _savingsGridDebounce = null;
+    }
+    savingsTicks = new Set();
+    _tickInFlight = new Set();
+    _savingsPanelLoading = false;
+    _savingsPanelReload = false;
     savingsSettingsLoadedFor = null;
     currentUser = null;
     window.location.href = "login.html";
@@ -89,14 +81,12 @@ firebase.auth().onAuthStateChanged(user => {
   showUserName(user);
   loadSavingsSettings(user.uid);
 
-  // পুরনো interval clear করে নতুন সেট (duplicate হয় না)
   if (expenseAlertInterval) {
     clearInterval(expenseAlertInterval);
     expenseAlertInterval = null;
   }
   checkMonthlyExpenseAlert(user.uid);
   expenseAlertInterval = setInterval(() => {
-    // সবসময় বর্তমান ইউজারের uid; ট্যাব হিডেন থাকলে query নয়
     if (currentUser && !document.hidden) {
       checkMonthlyExpenseAlert(currentUser.uid);
     }
@@ -174,12 +164,9 @@ function activate(button, sectionName) {
 
 
 // ============================================
-// 📌 সেকশন ০৪: 🔧 SETTINGS PAGE (Button Based)
+// 📌 সেকশন ০৪: SETTINGS PAGE (Button Based)
 // ============================================
 
-// --------------------------------------------
-// 📌 ৪.১) loadSettingsPage — ২টি মূল বাটন + দুই অংশের HTML
-// --------------------------------------------
 function loadSettingsPage() {
   const content = document.getElementById('content');
   if (!content) return;
@@ -189,7 +176,6 @@ function loadSettingsPage() {
 
     <div class="settings-section">
 
-      <!-- মূল ২টি বাটন -->
       <div class="manage-tabs">
         <button class="manage-tab-btn" id="main-btn-manage" onclick="showSettingsMain('manage')">
           <i class="fas fa-sliders-h"></i> ক্যাটাগরি / ওয়ালেট
@@ -199,7 +185,6 @@ function loadSettingsPage() {
         </button>
       </div>
 
-      <!-- ১ম বাটনের অংশ: ক্যাটাগরি / ওয়ালেট ম্যানেজ -->
       <div id="settings-manage-panel" style="display: none;">
         <div class="settings-title">
           <i class="fas fa-cog"></i> সেটিংস ম্যানেজমেন্ট
@@ -216,7 +201,7 @@ function loadSettingsPage() {
 
         <div id="manage-category-area" style="display: none;">
           <div class="manage-tabs" style="margin-top: 10px;">
-            <button class="manage-tab-btn active" id="btn-cat-income" onclick="setCategoryType('income')">আয়</button>
+            <button class="manage-tab-btn" id="btn-cat-income" onclick="setCategoryType('income')">আয়</button>
             <button class="manage-tab-btn" id="btn-cat-expense" onclick="setCategoryType('expense')">ব্যয়</button>
           </div>
 
@@ -239,7 +224,6 @@ function loadSettingsPage() {
         </div>
       </div>
 
-      <!-- ২য় বাটনের অংশ: সঞ্চয় প্ল্যান -->
       <div id="settings-savings-panel" style="display: none;">
         <div class="settings-title">
           <i class="fas fa-piggy-bank"></i> সঞ্চয় প্ল্যান
@@ -253,7 +237,7 @@ function loadSettingsPage() {
         <div id="savingsPlanInfo" style="margin-top: 12px; text-align: center; line-height: 1.7;"></div>
 
         <div id="savingsTickInfo" style="margin-top: 14px; text-align: center; font-weight: 600;"></div>
-        <div id="savingsDayGrid" style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:8px;"></div>
+        <div id="savingsDayGrid" style="max-height:60vh; overflow-y:auto; margin-top:8px;"></div>
       </div>
 
       <p id="statusMsg"></p>
@@ -262,14 +246,10 @@ function loadSettingsPage() {
 
   showSettingsMain('none');
   showSettingsTab('none');
-  loadCategoriesToSelect();
+  setCategoryType(currentManageType || 'income');
   loadWalletsToSelect();
 }
 
-// --------------------------------------------
-// 📌 ৪.২) 🆕 মূল ২টি বাটনের সুইচার
-// ক্লিকে খোলে; খোলা অবস্থায় আবার ক্লিকে বন্ধ; 'none' হলে দুটোই বন্ধ
-// --------------------------------------------
 window.showSettingsMain = function(which) {
   const manageBtn = document.getElementById('main-btn-manage');
   const savingsBtn = document.getElementById('main-btn-savings');
@@ -285,14 +265,10 @@ window.showSettingsMain = function(which) {
   managePanel.style.display = showManage ? 'block' : 'none';
   savingsPanel.style.display = showSavings ? 'block' : 'none';
 
-  // ম্যানেজ অংশ বন্ধ হলে ভেতরের ক্যাটাগরি/ওয়ালেট অংশও বন্ধ
   if (!showManage) showSettingsTab('none');
   if (showSavings) loadSavingsPlanPanel();
 };
 
-// --------------------------------------------
-// 📌 ৪.৩) 🔧 ক্যাটাগরি/ওয়ালেট সাব-বাটনের সুইচার
-// --------------------------------------------
 window.showSettingsTab = function(type) {
   const catBtn = document.getElementById('tab-btn-category');
   const walBtn = document.getElementById('tab-btn-wallet');
@@ -316,11 +292,9 @@ window.showSettingsTab = function(type) {
 window.setCategoryType = function (type) {
   currentManageType = type;
 
-  // .active ক্লাস = শুধু অবস্থা চিহ্ন
   document.getElementById('btn-cat-income')?.classList.toggle('active', type === 'income');
   document.getElementById('btn-cat-expense')?.classList.toggle('active', type === 'expense');
 
-  // রঙ inline style দিয়ে (আয় = সবুজ, ব্যয় = লাল) — inline style-ই চূড়ান্ত রঙ ঠিক করে
   const btnIncome = document.getElementById('btn-cat-income');
   const btnExpense = document.getElementById('btn-cat-expense');
   if (btnIncome) btnIncome.style.background = (type === 'income') ? '#4caf50' : 'rgba(255,255,255,0.1)';
@@ -331,7 +305,7 @@ window.setCategoryType = function (type) {
 
 
 // ============================================
-// 📌 সেকশন ০৬: CATEGORY FUNCTIONS (Add, Edit, Delete)
+// 📌 সেকশন ০৬: CATEGORY FUNCTIONS
 // ============================================
 async function loadCategoriesToSelect() {
   const container = document.getElementById('categoryListContainer');
@@ -358,7 +332,6 @@ async function loadCategoriesToSelect() {
     window.currentCategoryList.forEach(cat => {
       const div = document.createElement('div');
       div.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px;";
-      // escapeHtml — XSS protection
       div.innerHTML = `
         <span style="color: white; font-size: 16px;">${escapeHtml(cat.name)}</span>
         <div style="display: flex; gap: 8px;">
@@ -430,10 +403,18 @@ async function editCategory(id) {
   if (!cat) return;
 
   const newName = prompt('নতুন নাম লিখুন:', cat.name);
-  if (newName === null || newName.trim() === '' || newName.trim() === cat.name) return;
+  if (newName === null) return;
 
-  // ডুপ্লিকেট নাম চেক
   const trimmed = newName.trim();
+  if (trimmed === '') {
+    alert('নাম খালি রাখা যাবে না!');
+    return;
+  }
+  if (trimmed === cat.name) {
+    alert('আগের নামের সাথেই মিলে গেছে — কোনো পরিবর্তন করা হয়নি।');
+    return;
+  }
+
   const duplicate = window.currentCategoryList.some(c =>
     c.id !== id && c.name && c.name.toLowerCase() === trimmed.toLowerCase()
   );
@@ -452,14 +433,12 @@ async function editCategory(id) {
   }
 }
 
-// ক্যাটাগরি ডিলিট — শুধু ক্যাটাগরি ডকুমেন্ট মুছে; লেনদেন ও ওয়ালেট ব্যালেন্স অক্ষুণ্ণ
 async function deleteCategory(id) {
   const cat = window.currentCategoryList.find(c => c.id === id);
   if (!cat) return;
   if (!currentUser) return;
 
   try {
-    // ১) এই ক্যাটাগরিতে লেনদেন কতগুলো (সারাংশের জন্য সর্বোচ্চ ২০০টি পড়ি — Firestore read কম)
     const SUMMARY_LIMIT = 200;
     const txSnap = await firebase.firestore()
       .collection("users").doc(currentUser.uid)
@@ -469,6 +448,7 @@ async function deleteCategory(id) {
       .get();
 
     const txCount = txSnap.size;
+    const isPartial = txCount >= SUMMARY_LIMIT;
     let detailText = '';
 
     if (txCount > 0) {
@@ -484,14 +464,18 @@ async function deleteCategory(id) {
         if (d.walletId) walletIds.add(d.walletId);
       });
 
-      const countLabel = convertToBanglaNumber(txCount) + (txCount >= SUMMARY_LIMIT ? '+' : '');
+      const countLabel = convertToBanglaNumber(txCount) + (isPartial ? '+' : '');
+      const partialNote = isPartial
+        ? `\n(প্রথম ${convertToBanglaNumber(SUMMARY_LIMIT)}টি লেনদেনের ভিত্তিতে হিসাব — মোট সংখ্যা এর বেশি হতে পারে)`
+        : '';
+      const walletLabel = convertToBanglaNumber(walletIds.size) + (isPartial ? '+' : '');
 
       detailText =
-        `\n\n📊 এই ক্যাটাগরিতে:\n` +
-        `• মোট ${countLabel} টি লেনদেন\n` +
+        `\n\n📊 এই ক্যাটাগরিতে${isPartial ? ' (আংশিক সারাংশ)' : ''}:\n` +
+        `• মোট ${countLabel} টি লেনদেন${partialNote}\n` +
         `• আয়: ৳${formatTaka(incomeSum)}\n` +
         `• ব্যয়: ৳${formatTaka(expenseSum)}\n` +
-        `• ${convertToBanglaNumber(walletIds.size)} টি ওয়ালেটে এই ক্যাটাগরির লেনদেন আছে\n\n` +
+        `• ${walletLabel} টি ওয়ালেটে এই ক্যাটাগরির লেনদেন আছে\n\n` +
         `⚠️ ক্যাটাগরি ডিলিট করলে:\n` +
         `• ✅ সমস্ত লেনদেন অক্ষুণ্ণ থাকবে (পুরনো ক্যাটাগরি নামেই)\n` +
         `• ✅ ওয়ালেট ব্যালেন্স অপরিবর্তিত থাকবে\n` +
@@ -503,11 +487,9 @@ async function deleteCategory(id) {
 
     if (!confirm(`"${cat.name}" ক্যাটাগরি ডিলিট?${detailText}`)) return;
 
-    // ২) শুধু ক্যাটাগরি ডকুমেন্ট ডিলিট (transactions / wallets স্পর্শ করা হয় না)
     await firebase.firestore().collection("users").doc(currentUser.uid)
       .collection("categories").doc(id).delete();
 
-    // ৩) সফল বার্তা
     const statusEl = document.getElementById('statusMsg');
     if (statusEl) {
       statusEl.textContent =
@@ -525,7 +507,7 @@ async function deleteCategory(id) {
 
 
 // ============================================
-// 📌 সেকশন ০৭: WALLET FUNCTIONS (Add, Edit, Delete)
+// 📌 সেকশন ০৭: WALLET FUNCTIONS
 // ============================================
 async function loadWalletsToSelect() {
   const container = document.getElementById('walletListContainer');
@@ -554,7 +536,6 @@ async function loadWalletsToSelect() {
       const accText = wallet.accountNo
         ? `অ্যাকাউন্ট: ${escapeHtml(wallet.accountNo)}`
         : 'অ্যাকাউন্ট নম্বর নেই';
-      // escapeHtml + ব্যালেন্স দশমিকের পর ২ ডিজিট
       div.innerHTML = `
         <div style="display: flex; flex-direction: column; color: white;">
           <span style="font-size: 16px; font-weight: bold;">${escapeHtml(wallet.name)}</span>
@@ -628,7 +609,6 @@ async function addNewWallet() {
   }
 }
 
-// editWallet — দুটো prompt; যেকোনো একটিতে Cancel করলে পুরো এডিট বাতিল (কিছুই সেভ হয় না)
 async function editWallet(id) {
   const wallet = window.currentWalletList.find(w => w.id === id);
   if (!wallet) return;
@@ -640,7 +620,6 @@ async function editWallet(id) {
     return;
   }
 
-  // ডুপ্লিকেট নাম চেক (নিজেকে বাদ দিয়ে)
   const trimmed = newName.trim();
   const duplicate = window.currentWalletList.some(w =>
     w.id !== id && w.name && w.name.toLowerCase() === trimmed.toLowerCase()
@@ -666,7 +645,6 @@ async function editWallet(id) {
   }
 }
 
-// deleteWallet — ব্যালেন্স থাকলে আলাদা সতর্কতা
 async function deleteWallet(id) {
   const wallet = window.currentWalletList.find(w => w.id === id);
   if (!wallet) return;
@@ -698,20 +676,39 @@ async function deleteWallet(id) {
 
 
 // ============================================
-// 📌 সেকশন ০৮: 🆕 SAVINGS PLAN SETTINGS (সঞ্চয় প্ল্যানের দিন)
-// - users/{uid}.savingsPlanDays (না থাকলে ডিফল্ট ১০০)
-// - users/{uid}.savingsPlanTicks (হাতে দেওয়া টিকের দিন-নম্বর অ্যারে)
+// 📌 সেকশন ০৮: SAVINGS PLAN SETTINGS
 // ============================================
-const DEFAULT_SAVINGS_PLAN_DAYS = 100;
-let savingsTicks = new Set();
 
-// 📌 ৮.১) প্ল্যানের দিন (না থাকলে ডিফল্ট ১০০)
+// ৮.১) প্ল্যানের দিন
 function getSavingsPlanDays(userData) {
   const n = Math.floor(Number(userData && userData.savingsPlanDays));
   return (Number.isFinite(n) && n > 0) ? n : DEFAULT_SAVINGS_PLAN_DAYS;
 }
 
-// 📌 ৮.২) ১…N দিনের গ্রিড আঁকা
+// ৮.১ক) দিনের সঞ্চয়ের টাকা: ২ × দিন
+function savingsDayAmount(day) {
+  return 2 * day;
+}
+
+// ৮.১খ) প্রথম n দিনের মোট = ২+৪+৬+…+২n = n(n+1)
+function savingsExpectedTotal(n) {
+  const k = Math.max(0, Math.floor(Number(n) || 0));
+  return k * (k + 1);
+}
+
+function savingsShortfall(daysDone, actualSaved) {
+  const diff = Math.round((savingsExpectedTotal(daysDone) - (Number(actualSaved) || 0)) * 100) / 100;
+  return diff > 0.004 ? diff : 0;
+}
+
+// ৮.১গ) চক্রের ভেতরের দিন সংখ্যা
+function currentCycleDay(totalDone, lastTransferredCount) {
+  const start = Math.max(0, Math.floor(Number(lastTransferredCount) || 0));
+  const total = Math.max(0, Math.floor(Number(totalDone) || 0));
+  return Math.max(0, total - start);
+}
+
+// ৮.২) ১…N দিনের টেবিল
 function renderSavingsDayGrid() {
   const grid = document.getElementById('savingsDayGrid');
   const input = document.getElementById('savingsPlanDaysInput');
@@ -719,43 +716,72 @@ function renderSavingsDayGrid() {
   if (!grid || !input) return;
 
   const total = Math.floor(Number(input.value));
+  const prevScroll = grid.scrollTop;
   grid.innerHTML = '';
   if (!Number.isFinite(total) || total < 1 || total > 1000) {
     if (tickInfo) tickInfo.textContent = '';
     return;
   }
 
+  const cell = 'padding:8px 6px; border-bottom:1px solid rgba(127,127,127,0.3); text-align:center;';
   let tickedCount = 0;
+  let tickedAmount = 0;
+  let planAmount = 0;
+  let rows = '';
+
   for (let day = 1; day <= total; day++) {
+    const amount = savingsDayAmount(day);
     const ticked = savingsTicks.has(day);
-    if (ticked) tickedCount++;
+    planAmount += amount;
+    if (ticked) { tickedCount++; tickedAmount += amount; }
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.dataset.day = String(day);
-    btn.textContent = ticked ? '✓ ' + convertToBanglaNumber(day) : convertToBanglaNumber(day);
-    btn.style.cssText =
-      'min-width:52px; padding:8px 6px; border-radius:10px; cursor:pointer; font-weight:600; ' +
-      'border:1px solid rgba(127,127,127,0.5); ' +
-      (ticked ? 'background:#10b981; color:#fff;' : 'background:rgba(255,255,255,0.08); color:inherit;');
-    grid.appendChild(btn);
+    rows += `<tr>
+      <td style="${cell}">${convertToBanglaNumber(day)}</td>
+      <td style="${cell}">${convertToBanglaNumber(amount)} ৳</td>
+      <td data-day="${day}" style="${cell} cursor:pointer; font-weight:700; font-size:18px; min-width:56px; ${ticked ? 'background:#10b981; color:#fff;' : 'background:rgba(255,255,255,0.06);'}">${ticked ? '√' : ''}</td>
+    </tr>`;
   }
-  if (tickInfo) tickInfo.textContent = `টিক: ${convertToBanglaNumber(tickedCount)} / ${convertToBanglaNumber(total)} দিন`;
 
-  // একটাই ক্লিক হ্যান্ডলার (event delegation)
+  grid.innerHTML = `
+    <table style="width:100%; border-collapse:collapse;">
+      <thead>
+        <tr style="position:sticky; top:0; background:#374151; color:#fff;">
+          <th style="padding:8px 6px;">দিন</th>
+          <th style="padding:8px 6px;">টাকা</th>
+          <th style="padding:8px 6px;">√</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+      <tfoot>
+        <tr style="font-weight:700;">
+          <td style="${cell}">মোট</td>
+          <td style="${cell}">${convertToBanglaNumber(planAmount)} ৳</td>
+          <td style="${cell}">${convertToBanglaNumber(tickedAmount)} ৳</td>
+        </tr>
+      </tfoot>
+    </table>`;
+  grid.scrollTop = prevScroll;
+
+  if (tickInfo) {
+    tickInfo.textContent =
+      `টিক: ${convertToBanglaNumber(tickedCount)} / ${convertToBanglaNumber(total)} দিন | জমা: ${convertToBanglaNumber(tickedAmount)} ৳`;
+  }
+
   grid.onclick = (e) => {
-    const b = e.target.closest('button[data-day]');
-    if (b) toggleSavingsDay(Number(b.dataset.day));
+    const c = e.target.closest('td[data-day]');
+    if (c) toggleSavingsDay(Number(c.dataset.day));
   };
 }
 
-// 📌 ৮.৩) ট্যাপে টিক দেওয়া/তোলা + Firestore সেভ
+// ৮.৩) ট্যাপে টিক দেওয়া/তোলা
 async function toggleSavingsDay(day) {
   if (!currentUser || !Number.isInteger(day)) return;
+  if (_tickInFlight.has(day)) return;
+  _tickInFlight.add(day);
 
   const wasTicked = savingsTicks.has(day);
   if (wasTicked) savingsTicks.delete(day); else savingsTicks.add(day);
-  renderSavingsDayGrid(); // সাথে সাথে UI আপডেট
+  renderSavingsDayGrid();
 
   try {
     await firebase.firestore().collection('users').doc(currentUser.uid).set({
@@ -765,18 +791,22 @@ async function toggleSavingsDay(day) {
     }, { merge: true });
   } catch (err) {
     console.error('Savings tick error:', err);
-    // ব্যর্থ হলে আগের অবস্থায় ফেরত
     if (wasTicked) savingsTicks.add(day); else savingsTicks.delete(day);
     renderSavingsDayGrid();
     alert('টিক সেভ করতে সমস্যা হয়েছে!');
+  } finally {
+    _tickInFlight.delete(day);
   }
 }
 
-// 📌 ৮.৪) প্ল্যান ও টিক লোড
+// ৮.৪) প্ল্যান ও টিক লোড — overflow সতর্কতা সহ
 window.loadSavingsPlanPanel = async function () {
   const input = document.getElementById('savingsPlanDaysInput');
   const info = document.getElementById('savingsPlanInfo');
   if (!input || !info || !currentUser) return;
+
+  if (_savingsPanelLoading) { _savingsPanelReload = true; return; }
+  _savingsPanelLoading = true;
 
   info.textContent = 'লোড হচ্ছে...';
   try {
@@ -788,7 +818,6 @@ window.loadSavingsPlanPanel = async function () {
 
     savingsTicks = new Set((Array.isArray(userData.savingsPlanTicks) ? userData.savingsPlanTicks : []).map(Number));
 
-    // debounce — দ্রুত টাইপে ১০০০ বাটন বারবার তৈরি হয় না
     input.oninput = () => {
       if (_savingsGridDebounce) clearTimeout(_savingsGridDebounce);
       _savingsGridDebounce = setTimeout(renderSavingsDayGrid, 250);
@@ -797,22 +826,54 @@ window.loadSavingsPlanPanel = async function () {
 
     const snap = await userRef.collection('transactions').where('category', '==', 'সঞ্চয়').get();
     const dates = new Set();
-    snap.forEach(doc => { const d = doc.data(); if (d.date) dates.add(d.date); });
-    const done = dates.size;
-    const left = Math.max(planDays - done, 0);
+    let totalSavedAmount = 0;
+    snap.forEach(doc => {
+      const d = doc.data();
+      if (d.date) dates.add(d.date);
+      totalSavedAmount += Number(d.amount) || 0;
+    });
+    const totalDone = dates.size;
+
+    const totalTransferred = Number(userData.totalTransferredSavings) || 0;
+    const lastTransferredCount = Number(userData.lastTransferredCount) || 0;
+    const cycleDone = currentCycleDay(totalDone, lastTransferredCount);
+    const left = Math.max(planDays - cycleDone, 0);
+    const actualInCycle = Math.max(0, totalSavedAmount - totalTransferred);
+
+    const expectedSaved = savingsExpectedTotal(cycleDone);
+    const shortfall = savingsShortfall(cycleDone, actualInCycle);
+    const compareHtml = cycleDone > 0 ? `
+      <div>এই চক্রে প্রকৃত জমা: <strong>${formatTakaSmart(actualInCycle)} ৳</strong> | প্ল্যান অনুযায়ী ${convertToBanglaNumber(cycleDone)} দিনে: <strong>${formatTakaSmart(expectedSaved)} ৳</strong></div>
+      ${shortfall > 0
+        ? `<div style="color:#f59e0b;">ঘাটতি: <strong>${formatTakaSmart(shortfall)} ৳</strong> — পরের জমার সাথে মিলিয়ে দিন</div>`
+        : `<div style="color:#10b981;">✅ হিসাব মিলে আছে</div>`}` : '';
+
+    const overflow = cycleDone - planDays;
+    const overflowHtml = overflow > 0
+      ? `<div style="color:#f59e0b; font-weight:600; margin-top:6px;">⚠️ প্ল্যানের চেয়ে ${convertToBanglaNumber(overflow)} দিন বেশি জমা হয়েছে — এখনই ট্রান্সফার করুন</div>`
+      : '';
 
     info.innerHTML = `
       <div>প্ল্যান: <strong>${convertToBanglaNumber(planDays)}</strong> দিন</div>
-      <div>সম্পন্ন: <strong>${convertToBanglaNumber(done)}</strong> দিন | বাকি: <strong>${convertToBanglaNumber(left)}</strong> দিন</div>
+      <div>এই চক্রে: <strong>${convertToBanglaNumber(cycleDone)}</strong> দিন সম্পন্ন | বাকি: <strong>${convertToBanglaNumber(left)}</strong> দিন</div>
+      <div style="opacity:.75; font-size:12px;">মোট সঞ্চয়: ${convertToBanglaNumber(totalDone)} দিন</div>
+      ${compareHtml}
+      ${overflowHtml}
       <div style="opacity:.75; font-size:13px;">${convertToBanglaNumber(planDays)} দিন পূর্ণ হলে ওয়ালেটে ট্রান্সফারের অপশন আসবে।</div>
     `;
   } catch (err) {
     console.error('Savings plan load error:', err);
     info.textContent = 'সঞ্চয় প্ল্যান লোড করতে সমস্যা হয়েছে!';
+  } finally {
+    _savingsPanelLoading = false;
+    if (_savingsPanelReload) {
+      _savingsPanelReload = false;
+      loadSavingsPlanPanel();
+    }
   }
 };
 
-// 📌 ৮.৫) প্ল্যানের দিন সংরক্ষণ
+// ৮.৫) প্ল্যান সংরক্ষণ — ম্যানুয়াল রিসেট নেই, ডেটা অক্ষুণ্ণ
 window.saveSavingsPlan = async function () {
   const input = document.getElementById('savingsPlanDaysInput');
   const btn = document.getElementById('saveSavingsPlanBtn');
@@ -823,7 +884,7 @@ window.saveSavingsPlan = async function () {
     if (!msg) return;
     msg.textContent = text;
     msg.style.color = isError ? 'red' : 'green';
-    setTimeout(() => { if (msg) msg.textContent = ''; }, 3000);
+    setTimeout(() => { if (msg) msg.textContent = ''; }, 4000);
   };
 
   const days = Number(input.value);
@@ -834,7 +895,7 @@ window.saveSavingsPlan = async function () {
 
   if (btn) btn.disabled = true;
   try {
-    // প্ল্যান কমানো হলে প্ল্যানের বাইরের (days এর বেশি) টিক বাদ
+    // শুধু plan + ticks সেভ — lastTransferredCount স্পর্শ করা হয় না
     const cleanedTicks = Array.from(savingsTicks).filter(d => d <= days);
     const removedCount = savingsTicks.size - cleanedTicks.length;
 
@@ -853,7 +914,6 @@ window.saveSavingsPlan = async function () {
     showMsg(msgText, false);
 
     loadSavingsPlanPanel();
-    // সাইডবারের সঞ্চয় স্ট্যাটাস নতুন প্ল্যান অনুযায়ী রিফ্রেশ
     if (typeof checkTodaySavingFromTransactions === 'function') {
       checkTodaySavingFromTransactions(currentUser.uid);
     }
@@ -867,7 +927,7 @@ window.saveSavingsPlan = async function () {
 
 
 // ============================================
-// 📌 সেকশন ০৯: 🔧 SAVINGS SETTINGS (ট্রান্সফার মাইলফলক প্ল্যানের দিন অনুযায়ী)
+// 📌 সেকশন ০৯: SAVINGS SETTINGS (সাইডবার)
 // ============================================
 async function loadSavingsSettings(uid) {
   const toggle = document.getElementById('savings-toggle');
@@ -932,6 +992,7 @@ function updateSavingsUI(isEnabled, uid) {
   }
 }
 
+// cycleDone-ভিত্তিক transfer + wallet dropdown
 async function checkTodaySavingFromTransactions(uid) {
   const now = new Date();
   const year = now.getFullYear();
@@ -948,11 +1009,13 @@ async function checkTodaySavingFromTransactions(uid) {
     let totalSnapshot;
     try {
       totalSnapshot = await transactionsRef.where("category", "==", "সঞ্চয়").get();
-    } catch (indexErr) {
-      if (indexErr?.code === 'failed-precondition') {
-        console.warn('⚠️ Firestore composite index needed.');
+    } catch (queryErr) {
+      const statusDiv = document.getElementById('today-saving-status');
+      if (statusDiv) {
+        statusDiv.className = 'warning';
+        statusDiv.innerHTML = '<div class="scroll-text">⚠️ সঞ্চয় স্ট্যাটাস লোড করা যায়নি।</div>';
       }
-      throw indexErr;
+      throw queryErr;
     }
 
     const uniqueDates = new Set();
@@ -967,7 +1030,7 @@ async function checkTodaySavingFromTransactions(uid) {
       }
       totalSavedAmount += Number(d.amount) || 0;
     });
-    const dayCount = uniqueDates.size;
+    const totalDone = uniqueDates.size;
 
     const statusDiv = document.getElementById('today-saving-status');
     if (!statusDiv) return;
@@ -978,16 +1041,52 @@ async function checkTodaySavingFromTransactions(uid) {
     const lastTransferredCount = Number(userData.lastTransferredCount) || 0;
 
     const currentSavingsBalance = totalSavedAmount - totalTransferred;
-    // ১০০ ফিক্সড না রেখে সেটিংসের সঞ্চয় প্ল্যানের দিন (যেমন ৮০) অনুযায়ী মাইলফলক
     const planDays = getSavingsPlanDays(userData);
-    const nextTransferMilestone = (Math.floor(dayCount / planDays)) * planDays;
+    const cycleDone = currentCycleDay(totalDone, lastTransferredCount);
 
-    if (dayCount >= planDays && nextTransferMilestone > lastTransferredCount && currentSavingsBalance > 0) {
+    // transfer কন্ডিশন: cycleDone >= planDays
+    if (cycleDone >= planDays && currentSavingsBalance > 0) {
+
+      let wallets = [];
+      try {
+        const walletsSnap = await firebase.firestore().collection("users").doc(uid).collection("wallets").get();
+        wallets = walletsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        wallets.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bn-BD'));
+      } catch (walletErr) {
+        console.error('Wallet load error:', walletErr);
+      }
+
+      if (wallets.length === 0) {
+        statusDiv.className = 'warning';
+        statusDiv.innerHTML = `
+          <div style="text-align:center;">
+            <p>🎉 অভিনন্দন! আপনি ${convertToBanglaNumber(cycleDone)} দিন সঞ্চয় করেছেন (প্ল্যান: ${convertToBanglaNumber(planDays)} দিন)।</p>
+            <p>⚠️ ট্রান্সফার করার জন্য প্রথমে একটি ওয়ালেট তৈরি করুন।</p>
+            <button onclick="document.getElementById('nav-settings').click()" style="margin-top:10px; padding:8px 15px; background:#3b82f6; color:white; border:none; border-radius:5px; cursor:pointer; font-weight:bold;">
+              সেটিংসে যান
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      const walletOptions = wallets.map(w => {
+        const name = escapeHtml(w.name || 'ওয়ালেট');
+        const acc = w.accountNo ? ` (${escapeHtml(w.accountNo)})` : '';
+        const bal = formatTaka(w.balance);
+        return `<option value="${escapeHtml(w.id)}">${name}${acc} — ৳${bal}</option>`;
+      }).join('');
+
       statusDiv.className = 'success';
       statusDiv.innerHTML = `
         <div style="text-align:center;">
-          <p>🎉 অভিনন্দন! আপনি ${convertToBanglaNumber(dayCount)} দিন সঞ্চয় পূর্ণ করেছেন।</p>
-          <p>বর্তমান সঞ্চয় ব্যালেন্স: <strong>${convertToBanglaNumber(currentSavingsBalance)} টাকা</strong></p>
+          <p>🎉 অভিনন্দন! আপনি ${convertToBanglaNumber(cycleDone)} দিন সঞ্চয় করেছেন (প্ল্যান: ${convertToBanglaNumber(planDays)} দিন)।</p>
+          <p>বর্তমান সঞ্চয় ব্যালেন্স: <strong>${formatTakaSmart(currentSavingsBalance)} ৳</strong></p>
+          <select id="transferWalletSelect" style="margin-top:8px; padding:8px; width:100%; max-width:280px; border-radius:6px; border:1px solid rgba(255,255,255,0.3); background:rgba(255,255,255,0.1); color:white;">
+            <option value="">— ওয়ালেট বাছুন —</option>
+            ${walletOptions}
+          </select>
+          <br>
           <button id="transferSavingsBtn" style="margin-top:10px; padding:8px 15px; background:#10b981; color:white; border:none; border-radius:5px; cursor:pointer; font-weight:bold;">
             ওয়ালেটে ট্রান্সফার করুন
           </button>
@@ -995,66 +1094,130 @@ async function checkTodaySavingFromTransactions(uid) {
       `;
 
       const transferBtn = document.getElementById('transferSavingsBtn');
-      if (transferBtn) {
-        // ✅ { once: true } সরানো হয়েছে — ব্যর্থ হলে বাটন আবার চালু হয় এবং ক্লিক কাজ করে;
-        //    সফল হলে UI নতুন করে আঁকা হয় (বাটন বদলে যায়), তাই ডাবল ক্লিকের ভয় নেই
-        transferBtn.addEventListener('click', async () => {
-          transferBtn.disabled = true;
-          transferBtn.textContent = 'অপেক্ষা...';
-          try {
-            // ক্লিকের সময় ফ্রেশ ব্যালেন্স (অন্য ট্যাবে নতুন সঞ্চয় যোগ হলেও ঠিক থাকবে)
-            const latestSnap = await transactionsRef.where("category", "==", "সঞ্চয়").get();
-            const latestTotal = latestSnap.docs.reduce((s, d) => s + (Number(d.data().amount) || 0), 0);
-            const latestUserDoc = await userRef.get();
+      const walletSelect = document.getElementById('transferWalletSelect');
+      if (!transferBtn || !walletSelect) return;
+
+      transferBtn.addEventListener('click', async () => {
+        const selectedWalletId = walletSelect.value;
+        if (!selectedWalletId) {
+          alert('প্রথমে একটি ওয়ালেট বাছুন!');
+          return;
+        }
+
+        transferBtn.disabled = true;
+        transferBtn.textContent = 'অপেক্ষা...';
+
+        try {
+          const walletRef = firebase.firestore().collection("users").doc(uid).collection("wallets").doc(selectedWalletId);
+
+          const result = await firebase.firestore().runTransaction(async (transaction) => {
+            const latestSnap = await transaction.get(transactionsRef.where("category", "==", "সঞ্চয়"));
+            const latestUserDoc = await transaction.get(userRef);
+            const walletDoc = await transaction.get(walletRef);
+
+            if (!walletDoc.exists) {
+              throw new Error('WALLET_NOT_FOUND');
+            }
+
+            const latestDates = new Set();
+            let latestTotal = 0;
+            latestSnap.forEach(d => {
+              const data = d.data();
+              if (data.date) latestDates.add(data.date);
+              latestTotal += Number(data.amount) || 0;
+            });
+            const latestTotalDone = latestDates.size;
+
             const latestTransferred = Number(latestUserDoc.data()?.totalTransferredSavings) || 0;
             const freshBalance = latestTotal - latestTransferred;
 
             if (freshBalance <= 0) {
-              alert('ট্রান্সফার করার মতো ব্যালেন্স নেই!');
-              transferBtn.disabled = false;
-              transferBtn.textContent = 'ওয়ালেটে ট্রান্সফার করুন';
-              return;
+              throw new Error('NO_BALANCE');
             }
 
-            await transactionsRef.add({
+            const txRef = transactionsRef.doc();
+            transaction.set(txRef, {
               type: 'income',
               category: 'সঞ্চয় ট্রান্সফার',
               amount: freshBalance,
+              walletId: selectedWalletId,
               date: today,
               createdAt: new Date().toISOString(),
               timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
 
-            await userRef.update({
-              totalTransferredSavings: latestTransferred + freshBalance,
-              lastTransferredCount: nextTransferMilestone
+            transaction.update(walletRef, {
+              balance: firebase.firestore.FieldValue.increment(freshBalance)
             });
 
-            alert('সফলভাবে ওয়ালেটে ট্রান্সফার হয়েছে!');
-            const activeNav = document.querySelector('.menu-button.active');
-            if (activeNav && activeNav.id === 'nav-dashboard' && typeof loadDashboardSummary === 'function') {
-              loadDashboardSummary();
-            }
-            checkTodaySavingFromTransactions(uid);
-          } catch (err) {
-            console.error("Transfer error:", err);
-            alert('ট্রান্সফার করতে সমস্যা হয়েছে!');
-            transferBtn.disabled = false;
-            transferBtn.textContent = 'ওয়ালেটে ট্রান্সফার করুন';
+            // একমাত্র auto-reset: transfer-এ lastTransferredCount = latestTotalDone
+            transaction.update(userRef, {
+              totalTransferredSavings: latestTransferred + freshBalance,
+              lastTransferredCount: latestTotalDone
+            });
+
+            return {
+              amount: freshBalance,
+              walletName: walletDoc.data()?.name || 'ওয়ালেট',
+              transferredDays: latestTotalDone
+            };
+          });
+
+          alert(`সফলভাবে "${result.walletName}" ওয়ালেটে ${formatTakaSmart(result.amount)} ৳ ট্রান্সফার হয়েছে!\n\nনতুন চক্র শুরু হবে পরের দিন থেকে — আবার ২ ৳ দিয়ে।`);
+
+          const activeNav = document.querySelector('.menu-button.active');
+          if (activeNav && activeNav.id === 'nav-dashboard' && typeof loadDashboardSummary === 'function') {
+            loadDashboardSummary();
           }
-        });
-      }
+
+          const savingsPanel = document.getElementById('settings-savings-panel');
+          if (savingsPanel && savingsPanel.style.display === 'block') {
+            loadSavingsPlanPanel();
+          }
+
+          checkTodaySavingFromTransactions(uid);
+
+        } catch (err) {
+          console.error("Transfer error:", err);
+          if (err.message === 'WALLET_NOT_FOUND') {
+            alert('নির্বাচিত ওয়ালেটটি আর নেই! সেটিংস থেকে নতুন ওয়ালেট বাছুন।');
+          } else if (err.message === 'NO_BALANCE') {
+            alert('ট্রান্সফার করার মতো ব্যালেন্স নেই!');
+          } else {
+            alert('ট্রান্সফার করতে সমস্যা হয়েছে!');
+          }
+          transferBtn.disabled = false;
+          transferBtn.textContent = 'ওয়ালেটে ট্রান্সফার করুন';
+        }
+      });
+
+      return;
+    }
+
+    // ---- সাধারণ অবস্থা ----
+    const shortfall = savingsShortfall(cycleDone, currentSavingsBalance);
+    const shortfallText = shortfall > 0
+      ? ` আগের ঘাটতি: <strong>${formatTakaSmart(shortfall)} ৳</strong>।`
+      : '';
+
+    if (hasToday && cycleDone < 1) {
+      statusDiv.className = 'success';
+      statusDiv.innerHTML = `<div class="scroll-text">✅ আগের চক্র সম্পূর্ণ ও ট্রান্সফার হয়েছে। নতুন চক্র শুরু হবে পরের দিন থেকে — দিন ১ = ২ ৳ (প্ল্যান: ${convertToBanglaNumber(planDays)} দিন)।</div>`;
       return;
     }
 
     if (hasToday) {
       statusDiv.className = 'success';
-      statusDiv.innerHTML = `<div class="scroll-text">✅ আজকের (${todayFormattedForMsg}) সঞ্চয় সম্পন্ন হয়েছে।</div>`;
+      statusDiv.innerHTML = `<div class="scroll-text">✅ আজকের (${todayFormattedForMsg}) সঞ্চয় সম্পন্ন হয়েছে — এই চক্রে ${convertToBanglaNumber(cycleDone)} নম্বর দিন (প্ল্যান: ${convertToBanglaNumber(planDays)} দিন)।${shortfallText}</div>`;
     } else {
-      const todayDayNumber = dayCount + 1;
-      const todaySavingAmount = 2 * todayDayNumber - 1;
+      const todayDayNumber = cycleDone + 1;
+      const todaySavingAmount = savingsDayAmount(todayDayNumber);
+      const payToday = todaySavingAmount + shortfall;
       statusDiv.className = 'warning';
-      statusDiv.innerHTML = `<div class="scroll-text">⚠️ ${todayFormattedForMsg} তারিখে সঞ্চয় জমা হয়নি। আজকের সঞ্চয়: <strong>${convertToBanglaNumber(todaySavingAmount)}</strong> টাকা।</div>`;
+      const amountText = shortfall > 0
+        ? `আজকের সঞ্চয়: <strong>${formatTakaSmart(todaySavingAmount)} ৳</strong> + আগের ঘাটতি <strong>${formatTakaSmart(shortfall)} ৳</strong> = মোট <strong>${formatTakaSmart(payToday)} ৳</strong>`
+        : `আজকের সঞ্চয়: <strong>${formatTakaSmart(todaySavingAmount)} ৳</strong>`;
+      statusDiv.innerHTML = `<div class="scroll-text">⚠️ ${todayFormattedForMsg} তারিখে সঞ্চয় জমা হয়নি। এই চক্রে ${convertToBanglaNumber(todayDayNumber)} নম্বর দিন — ${amountText} (প্ল্যান: ${convertToBanglaNumber(planDays)} দিন)।</div>`;
     }
   } catch (error) {
     console.error("সঞ্চয় চেক সমস্যা:", error);
@@ -1128,7 +1291,7 @@ async function checkMonthlyExpenseAlert(uid) {
       warningDiv.innerHTML = `
         <div class="scroll-text" style="text-align: left;">
           🚨 <strong>সাবধান!</strong><br>
-          আজকের অপ্রয়োজনীয় খরচ গত ৭ দিনের গড়ের চেয়ে <strong style="color: #ef4444;">${convertToBanglaNumber(Math.round(diff))} টাকা</strong> বেশি।<br>
+          আজকের অপ্রয়োজনীয় খরচ গত ৭ দিনের গড়ের চেয়ে <strong style="color: #ef4444;">${convertToBanglaNumber(Math.round(diff))} ৳</strong> বেশি।<br>
           <span style="font-size: 0.8rem; opacity: 0.8;">অপ্রয়োজনীয় খরচ কমান!</span>
         </div>
       `;
@@ -1148,7 +1311,6 @@ async function checkMonthlyExpenseAlert(uid) {
 // ============================================
 // 📌 সেকশন ১১: UTILITY FUNCTIONS
 // ============================================
-// XSS protection
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;',
@@ -1165,12 +1327,22 @@ function convertToBanglaNumber(number) {
   return String(number).replace(/[0-9]/g, d => banglaDigits[d]);
 }
 
-// টাকার অঙ্ক: দশমিকের পর ঠিক ২ ডিজিট, বাংলা সংখ্যায় (from.js এর নিয়মের সাথে মিল)
+// ওয়ালেটের ব্যালেন্স: সবসময় ২ ডিজিট
 function formatTaka(number) {
   let n = Number(number);
   if (!Number.isFinite(n)) n = 0;
   n = Math.round(n * 100) / 100;
   if (Object.is(n, -0)) n = 0;
+  return convertToBanglaNumber(n.toFixed(2));
+}
+
+// সঞ্চয়ের অঙ্ক: পূর্ণসংখ্যায় দশমিক নেই, নাহলে ২ ডিজিট
+function formatTakaSmart(number) {
+  let n = Number(number);
+  if (!Number.isFinite(n)) n = 0;
+  n = Math.round(n * 100) / 100;
+  if (Object.is(n, -0)) n = 0;
+  if (Number.isInteger(n)) return convertToBanglaNumber(n);
   return convertToBanglaNumber(n.toFixed(2));
 }
 
