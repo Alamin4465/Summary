@@ -1,19 +1,19 @@
 // ============================================
-// main.js — সম্পূর্ণ (Final: Sidebar Logout + Savings Toggle in Panel + Sync Feedback)
+// main.js — সম্পূর্ণ (Final: Profile in Settings + Savings Toggle in Panel + Sync Feedback)
 // ============================================
 
 // সূচিপত্র:
 //  সেকশন ০১: গ্লোবাল ভ্যারিয়েবল
 //  সেকশন ০২: AUTH CHECK & INITIALIZATION
 //  সেকশন ০৩: SECTION ACTIVATION
-//  সেকশন ০৪: SETTINGS PAGE (৪টি লেফট-অ্যালাইনড বাটন + Sync Feedback + Savings Toggle)
+//  সেকশন ০৪: SETTINGS PAGE (৫টি লেফট-অ্যালাইনড বাটন + Sync Feedback + Savings Toggle)
 //  সেকশন ০৫: TAB & TYPE SWITCHER
 //  সেকশন ০৬: CATEGORY FUNCTIONS
 //  সেকশন ০৭: WALLET FUNCTIONS (Sync Button সহ)
 //  সেকশন ০৮: SAVINGS PLAN SETTINGS (টিক-সচেতন + প্যানেল টগল)
 //  সেকশন ০৯: SAVINGS SETTINGS (সাইডবার স্ট্যাটাস; পুরনো টগল লুকানো)
 //  সেকশন ১০: SMART DAILY EXPENSE ALERT (Index-Free)
-//  সেকশন ১১: UTILITY + WALLET SYNC ENGINE + SAFE QUERY + SIDEBAR LOGOUT
+//  সেকশন ১১: UTILITY + WALLET SYNC ENGINE + SAFE QUERY + USER NAME
 // ============================================
 
 
@@ -144,13 +144,6 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
   });
-
-  document.getElementById('user-name')?.addEventListener('click', () => {
-    document.querySelectorAll('.menu-button').forEach(btn => btn.classList.remove('active'));
-    const content = document.getElementById('content');
-    if (content) content.innerHTML = `<h2 class="titel">প্রোফাইল তথ্য</h2><p>লোড হচ্ছে...</p>`;
-    if (typeof loadProfileInfo === 'function') loadProfileInfo();
-  });
 });
 
 
@@ -192,7 +185,7 @@ function activate(button, sectionName) {
 
 // ============================================
 // 📌 সেকশন ০৪: SETTINGS PAGE
-// ৪টি লেফট-অ্যালাইনড বাটন + Sync Feedback + Savings Toggle (প্যানেলে)
+// ৫টি লেফট-অ্যালাইনড বাটন + Sync Feedback + Savings Toggle (প্যানেলে)
 // ============================================
 function loadSettingsPage() {
   const content = document.getElementById('content');
@@ -202,7 +195,7 @@ function loadSettingsPage() {
     const style = document.createElement('style');
     style.id = 'settings-main-tabs-style';
     style.textContent = `
-      /* ✅ মেইন ৪টি বাটন ভার্টিক্যাল + বাঁ-দিকে */
+      /* ✅ মেইন ৫টি বাটন ভার্টিক্যাল + বাঁ-দিকে */
       .manage-tabs.settings-main-tabs {
         display: flex !important;
         flex-direction: column !important;
@@ -275,7 +268,7 @@ function loadSettingsPage() {
 
     <div class="settings-section">
 
-      <!-- ✅ মেইন ৪টি বাটন — লেফট-অ্যালাইনড, ভার্টিক্যাল -->
+      <!-- ✅ মেইন ৫টি বাটন — লেফট-অ্যালাইনড, ভার্টিক্যাল -->
       <div class="manage-tabs settings-main-tabs">
         <button class="manage-tab-btn" id="main-btn-manage" onclick="showSettingsMain('manage')">
           <i class="fas fa-sliders-h"></i> ক্যাটাগরি / ওয়ালেট
@@ -285,6 +278,9 @@ function loadSettingsPage() {
         </button>
         <button class="manage-tab-btn sync-btn" id="main-btn-sync" onclick="window.settingsAutoSync()">
           <i class="fas fa-sync-alt"></i> Auto Sync
+        </button>
+        <button class="manage-tab-btn" id="main-btn-profile" onclick="window.settingsProfile()">
+          <i class="fas fa-user-circle"></i> প্রোফাইল
         </button>
         <button class="manage-tab-btn logout-btn" id="main-btn-logout" onclick="window.settingsLogout()">
           <i class="fas fa-sign-out-alt"></i> Logout
@@ -478,6 +474,13 @@ window.settingsAutoSync = async function () {
   }
 };
 
+// ✅ প্রোফাইল বাটনের হ্যান্ডলার
+window.settingsProfile = function () {
+  const content = document.getElementById('content');
+  if (content) content.innerHTML = `<h2 class="titel">প্রোফাইল তথ্য</h2><p>লোড হচ্ছে...</p>`;
+  if (typeof loadProfileInfo === 'function') loadProfileInfo();
+};
+
 // ✅ Logout বাটনের হ্যান্ডলার
 window.settingsLogout = async function () {
   if (!confirm('আপনি কি সত্যিই লগআউট করতে চান?')) return;
@@ -602,9 +605,31 @@ async function addNewCategory() {
   }
 }
 
+// ✅ লেনদেনগুলো ব্যাচে আপডেট (Firestore-এর এক ব্যাচে সর্বোচ্চ ৫০০)
+async function updateTransactionsInBatches(docs, getChanges) {
+  const db = firebase.firestore();
+  const pending = [];
+  docs.forEach(d => {
+    const changes = getChanges(d.data());
+    if (changes && Object.keys(changes).length) pending.push([d.ref, changes]);
+  });
+  for (let i = 0; i < pending.length; i += 450) {
+    const batch = db.batch();
+    pending.slice(i, i + 450).forEach(([ref, changes]) => batch.update(ref, changes));
+    await batch.commit();
+  }
+  return pending.length;
+}
+
 async function editCategory(id) {
   const cat = window.currentCategoryList.find(c => c.id === id);
   if (!cat) return;
+
+  const SYSTEM_CATEGORIES = ['সঞ্চয়', 'সঞ্চয় ট্রান্সফার', 'লোন গ্রহণ', 'লোন পরিশোধ', 'ওয়ালেট ট্রান্সফার'];
+  if (SYSTEM_CATEGORIES.some(n => n.normalize('NFC') === String(cat.name).normalize('NFC'))) {
+    alert('এটা অ্যাপের হিসাবে ব্যবহৃত ক্যাটাগরি, তাই নাম বদলানো যাবে না।');
+    return;
+  }
 
   const newName = prompt('নতুন নাম লিখুন:', cat.name);
   if (newName === null) return;
@@ -630,7 +655,19 @@ async function editCategory(id) {
   try {
     await firebase.firestore().collection("users").doc(currentUser.uid)
       .collection("categories").doc(id).update({ name: trimmed });
+
+    // ✅ পুরনো সব লেনদেনেও নতুন নাম
+    const txSnap = await firebase.firestore().collection("users").doc(currentUser.uid)
+      .collection("transactions").get();
+    const key = v => String(v || '').normalize('NFC').trim().toLowerCase();
+    const count = await updateTransactionsInBatches(txSnap, t => {
+      const otherType = ['income', 'expense'].includes(t.type) &&
+        ['income', 'expense'].includes(cat.type) && t.type !== cat.type;
+      return (otherType || key(t.category) !== key(cat.name)) ? null : { category: trimmed };
+    });
+
     loadCategoriesToSelect();
+    alert(`ক্যাটাগরি আপডেট হয়েছে। ${convertToBanglaNumber(count)}টি লেনদেনে নতুন নাম বসেছে।`);
   } catch (err) {
     console.error(err);
     alert('এডিট করতে সমস্যা হয়েছে!');
@@ -854,6 +891,26 @@ async function editWallet(id) {
         name: trimmed,
         accountNo: newAcc.trim()
       });
+
+    // ✅ লেনদেনে ওয়ালেটের নাম সেভ থাকলে সেগুলোও আপডেট
+    if (trimmed !== wallet.name) {
+      const txSnap = await firebase.firestore().collection("users").doc(currentUser.uid)
+        .collection("transactions").get();
+      await updateTransactionsInBatches(txSnap, t => {
+        const changes = {};
+        [['walletName', 'walletId'], ['fromWalletName', 'fromWalletId'],
+         ['toWalletName', 'toWalletId'], ['targetWalletName', 'targetWalletId']]
+          .forEach(([nameKey, idKey]) => {
+            if (t[nameKey] !== undefined && (t[idKey] === id || t[nameKey] === wallet.name)) {
+              changes[nameKey] = trimmed;
+            }
+          });
+        ['wallet', 'fromWallet', 'toWallet'].forEach(key => {
+          if (t[key] === wallet.name) changes[key] = trimmed;
+        });
+        return changes;
+      });
+    }
     loadWalletsToSelect();
   } catch (err) {
     console.error(err);
@@ -1579,7 +1636,7 @@ async function checkMonthlyExpenseAlert(uid) {
 
 
 // ============================================
-// 📌 সেকশন ১১: UTILITY + WALLET SYNC ENGINE + SAFE QUERY + SIDEBAR LOGOUT
+// 📌 সেকশন ১১: UTILITY + WALLET SYNC ENGINE + SAFE QUERY + USER NAME
 // ============================================
 
 async function syncWalletBalances(uid, { force = false } = {}) {
@@ -1803,43 +1860,6 @@ function formatTakaSmart(number) {
   return convertToBanglaNumber(n.toFixed(2));
 }
 
-// ✅ সাইডবার: শুধু নাম + নিচে লগআউট বাটন
-function ensureSidebarLogoutButton() {
-  if (document.getElementById('sidebar-logout-btn')) return;
-  const userNameDiv = document.getElementById('user-name');
-  if (!userNameDiv) return;
-
-  const btn = document.createElement('button');
-  btn.id = 'sidebar-logout-btn';
-  btn.innerHTML = '<i class="fas fa-sign-out-alt"></i> লগআউট';
-  btn.style.cssText = `
-    margin-top: 8px;
-    width: 100%;
-    padding: 8px 12px;
-    border-radius: 8px;
-    border: 1px solid rgba(239,68,68,0.55);
-    background: rgba(239,68,68,0.16);
-    color: #fecaca;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: inherit;
-    font-size: 13px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    transition: background .2s ease;
-  `;
-  btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(239,68,68,0.3)'; });
-  btn.addEventListener('mouseleave', () => { btn.style.background = 'rgba(239,68,68,0.16)'; });
-  btn.addEventListener('click', () => {
-    if (typeof window.settingsLogout === 'function') window.settingsLogout();
-    else if (confirm('লগআউট করবেন?')) firebase.auth().signOut();
-  });
-
-  userNameDiv.insertAdjacentElement('afterend', btn);
-}
-
 function showUserName(user) {
   const userNameDiv = document.getElementById('user-name');
   if (!userNameDiv) return;
@@ -1852,7 +1872,7 @@ function showUserName(user) {
         <strong>${escapeHtml(finalName)}</strong>
       </div>
     `;
-    ensureSidebarLogoutButton();
+    userNameDiv.style.cursor = 'default';
   }
 
   if (user.displayName) {
