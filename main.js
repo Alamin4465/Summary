@@ -608,9 +608,31 @@ async function addNewCategory() {
   }
 }
 
+// ✅ লেনদেনগুলো ব্যাচে আপডেট (Firestore-এর এক ব্যাচে সর্বোচ্চ ৫০০)
+async function updateTransactionsInBatches(docs, getChanges) {
+  const db = firebase.firestore();
+  const pending = [];
+  docs.forEach(d => {
+    const changes = getChanges(d.data());
+    if (changes && Object.keys(changes).length) pending.push([d.ref, changes]);
+  });
+  for (let i = 0; i < pending.length; i += 450) {
+    const batch = db.batch();
+    pending.slice(i, i + 450).forEach(([ref, changes]) => batch.update(ref, changes));
+    await batch.commit();
+  }
+  return pending.length;
+}
+
 async function editCategory(id) {
   const cat = window.currentCategoryList.find(c => c.id === id);
   if (!cat) return;
+
+  const SYSTEM_CATEGORIES = ['সঞ্চয়', 'সঞ্চয় ট্রান্সফার', 'লোন গ্রহণ', 'লোন পরিশোধ', 'ওয়ালেট ট্রান্সফার'];
+  if (SYSTEM_CATEGORIES.some(n => n.normalize('NFC') === String(cat.name).normalize('NFC'))) {
+    alert('এটা অ্যাপের হিসাবে ব্যবহৃত ক্যাটাগরি, তাই নাম বদলানো যাবে না।');
+    return;
+  }
 
   const newName = prompt('নতুন নাম লিখুন:', cat.name);
   if (newName === null) return;
@@ -636,7 +658,20 @@ async function editCategory(id) {
   try {
     await firebase.firestore().collection("users").doc(currentUser.uid)
       .collection("categories").doc(id).update({ name: trimmed });
+
+    // ✅ পুরনো সব লেনদেনেও নতুন নাম
+    const txSnap = await firebase.firestore().collection("users").doc(currentUser.uid)
+      .collection("transactions").get();
+    // বাড়তি স্পেস বা বাংলা অক্ষরের ভিন্ন এনকোডিং থাকলেও যেন মিলে যায়
+    const key = v => String(v || '').normalize('NFC').trim().toLowerCase();
+    const count = await updateTransactionsInBatches(txSnap, t => {
+      const otherType = ['income', 'expense'].includes(t.type) &&
+        ['income', 'expense'].includes(cat.type) && t.type !== cat.type;
+      return (otherType || key(t.category) !== key(cat.name)) ? null : { category: trimmed };
+    });
+
     loadCategoriesToSelect();
+    alert(`ক্যাটাগরি আপডেট হয়েছে। ${convertToBanglaNumber(count)}টি লেনদেনে নতুন নাম বসেছে।`);
   } catch (err) {
     console.error(err);
     alert('এডিট করতে সমস্যা হয়েছে!');
@@ -860,6 +895,26 @@ async function editWallet(id) {
         name: trimmed,
         accountNo: newAcc.trim()
       });
+
+    // ✅ লেনদেনে ওয়ালেটের নাম সেভ থাকলে সেগুলোও আপডেট
+    if (trimmed !== wallet.name) {
+      const txSnap = await firebase.firestore().collection("users").doc(currentUser.uid)
+        .collection("transactions").get();
+      await updateTransactionsInBatches(txSnap, t => {
+        const changes = {};
+        [['walletName', 'walletId'], ['fromWalletName', 'fromWalletId'],
+         ['toWalletName', 'toWalletId'], ['targetWalletName', 'targetWalletId']]
+          .forEach(([nameKey, idKey]) => {
+            if (t[nameKey] !== undefined && (t[idKey] === id || t[nameKey] === wallet.name)) {
+              changes[nameKey] = trimmed;
+            }
+          });
+        ['wallet', 'fromWallet', 'toWallet'].forEach(key => {
+          if (t[key] === wallet.name) changes[key] = trimmed;
+        });
+        return changes;
+      });
+    }
     loadWalletsToSelect();
   } catch (err) {
     console.error(err);
