@@ -56,6 +56,8 @@ try {
 // ============================================
 firebase.auth().onAuthStateChanged(user => {
   if (!user) {
+    stopSavingsLiveSync();
+    clearInterval(_expenseSlideTimer);
     if (expenseAlertInterval) {
       clearInterval(expenseAlertInterval);
       expenseAlertInterval = null;
@@ -106,6 +108,7 @@ firebase.auth().onAuthStateChanged(user => {
 
   showUserName(user);
   loadSavingsSettings(user.uid);
+  startSavingsLiveSync(user.uid);
 
   if (expenseAlertInterval) {
     clearInterval(expenseAlertInterval);
@@ -1073,7 +1076,7 @@ window.loadSavingsPlanPanel = async function () {
   if (_savingsPanelLoading) { _savingsPanelReload = true; return; }
   _savingsPanelLoading = true;
 
-  info.textContent = 'লোড হচ্ছে...';
+  if (!info.querySelector('.sp-row')) info.textContent = 'লোড হচ্ছে...';
   try {
     if (!document.getElementById('savings-plan-info-style')) {
       const s = document.createElement('style');
@@ -1104,7 +1107,7 @@ window.loadSavingsPlanPanel = async function () {
     const userDoc = await userRef.get();
     const userData = userDoc.exists ? userDoc.data() : {};
     const planDays = getSavingsPlanDays(userData);
-    input.value = planDays;
+    if (document.activeElement !== input) input.value = planDays;
 
     // ✅ প্যানেলের সঞ্চয় টগল সিঙ্ক
     const panelToggle = document.getElementById('savings-toggle-panel');
@@ -1200,6 +1203,43 @@ window.loadSavingsPlanPanel = async function () {
     }
   }
 };
+
+// ✅ লাইভ সিঙ্ক: সঞ্চয়ের ডাটা বদলালেই হিসাব নিজে থেকে আপডেট হবে (রিফ্রেশ ছাড়া)
+let _savingsUnsubs = [];
+let _savingsLiveTimer = null;
+
+function stopSavingsLiveSync() {
+  _savingsUnsubs.forEach(unsub => unsub());
+  _savingsUnsubs = [];
+  clearTimeout(_savingsLiveTimer);
+}
+
+function startSavingsLiveSync(uid) {
+  stopSavingsLiveSync();
+  const userRef = firebase.firestore().collection('users').doc(uid);
+  let enabled = true;
+
+  const refresh = () => {
+    clearTimeout(_savingsLiveTimer);
+    _savingsLiveTimer = setTimeout(() => {
+      const panel = document.getElementById('settings-savings-panel');
+      if (panel && panel.style.display === 'block') loadSavingsPlanPanel();
+      if (enabled) checkTodaySavingFromTransactions(uid);
+    }, 300);
+  };
+  const onError = err => console.error('Savings live sync error:', err);
+
+  _savingsUnsubs = [
+    userRef.onSnapshot(doc => {
+      enabled = !(doc.exists && doc.data().savingsEnabled === false);
+      refresh();
+    }, onError),
+    userRef.collection('transactions').where('category', '==', 'সঞ্চয়').onSnapshot(refresh, onError),
+    // আজকের খরচ যোগ/বদল হলে সাইডবারও সাথে সাথে আপডেট
+    userRef.collection('transactions').where('date', '>=', new Date().toLocaleDateString('en-CA'))
+      .onSnapshot(() => checkMonthlyExpenseAlert(uid), onError)
+  ];
+}
 
 window.saveSavingsPlan = async function () {
   const input = document.getElementById('savingsPlanDaysInput');
@@ -1437,7 +1477,7 @@ async function checkTodaySavingFromTransactions(uid) {
           const walletRef = firebase.firestore().collection("users").doc(uid).collection("wallets").doc(selectedWalletId);
 
           const result = await firebase.firestore().runTransaction(async (transaction) => {
-            const latestSnap = await transaction.get(transactionsRef.where("category", "==", "সঞ্চয়"));
+            const latestSnap = await transactionsRef.where("category", "==", "সঞ্চয়").get();
             const latestUserDoc = await transaction.get(userRef);
             const walletDoc = await transaction.get(walletRef);
 
@@ -1557,15 +1597,68 @@ async function checkTodaySavingFromTransactions(uid) {
 // ============================================
 // 📌 সেকশন ১০: SMART DAILY EXPENSE ALERT (Index-Free)
 // ============================================
+// ✅ ক্যাটাগরি অনুযায়ী অটো-স্লাইড টেবিল (প্রতি ৩ সেকেন্ডে একটা)
+let _expenseSlideTimer = null;
+let _expenseSlideIndex = 0;
+
+function renderExpenseSlider(rows) {
+  const box = document.getElementById('expense-warning-status');
+  if (!box) return;
+  clearInterval(_expenseSlideTimer);
+  box.style.display = 'block';
+  box.style.background = 'transparent';
+
+  const cell = 'padding:4px 6px; border:1px solid rgba(255,255,255,0.2);';
+  const line = (label, value) => `<tr><td style="${cell}">${label}</td><td style="${cell} text-align:right; font-weight:700;">${value}</td></tr>`;
+
+  const table = (isUnnecessary) => {
+    const list = rows.filter(r => r.isUnnecessary === isUnnecessary);
+    const title = isUnnecessary ? '⚠️ অপ্রয়োজনীয় খরচ' : '✅ প্রয়োজনীয় খরচ';
+    const color = isUnnecessary ? 'rgba(239,68,68,0.25)' : 'rgba(16,185,129,0.25)';
+    let body = `<tr><td colspan="2" style="${cell} text-align:center;">আজ ও গতকাল কোনো খরচ নেই</td></tr>`;
+    let count = '';
+
+    if (list.length > 0) {
+      const i = _expenseSlideIndex % list.length;
+      const r = list[i];
+      const diff = r.today - r.yesterday;
+      const change = diff > 0 ? `🔺 ${formatTakaSmart(diff)} ৳ বেশি`
+        : diff < 0 ? `🔻 ${formatTakaSmart(-diff)} ৳ কম`
+        : 'সমান';
+
+      count = ` (${convertToBanglaNumber(i + 1)}/${convertToBanglaNumber(list.length)})`;
+      body = line('ক্যাটাগরি', escapeHtml(r.category))
+        + line('আজ', `${formatTakaSmart(r.today)} ৳`)
+        + line('গতকাল', `${formatTakaSmart(r.yesterday)} ৳`)
+        + line('তুলনা', change);
+
+      if (isUnnecessary) {
+        const advice = diff > 0 ? '🚨 কমাতে হবে'
+          : r.today > 0 ? '⚠️ আরও কমানো ভালো'
+          : '👍 আজ খরচ হয়নি';
+        body += `<tr><td colspan="2" style="${cell} text-align:center; font-weight:700;">${advice}</td></tr>`;
+      }
+    }
+
+    return `
+      <table style="width:100%; border-collapse:collapse; margin-bottom:8px; font-size:12px; text-align:left;">
+        <tr><th colspan="2" style="${cell} text-align:center; background:${color};">${title}${count}</th></tr>
+        ${body}
+      </table>
+    `;
+  };
+
+  const show = () => { box.innerHTML = table(false) + table(true); };
+
+  show();
+  _expenseSlideTimer = setInterval(() => { _expenseSlideIndex++; show(); }, 3000);
+}
+
 async function checkMonthlyExpenseAlert(uid) {
   if (!uid) return;
 
   const now = new Date();
   const todayString = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`;
-
-  const past7Days = new Date();
-  past7Days.setDate(now.getDate() - 7);
-  const past7DaysString = `${past7Days.getFullYear()}-${(past7Days.getMonth() + 1).toString().padStart(2, '0')}-${past7Days.getDate().toString().padStart(2, '0')}`;
 
   const UNNECESSARY_CATEGORIES = [
     'খাওয়া', 'বাইরে খাওয়া', 'রেস্টুরেন্ট', 'ফাস্ট ফুড', 'স্ন্যাকস', 'চা', 'কফি',
@@ -1577,57 +1670,38 @@ async function checkMonthlyExpenseAlert(uid) {
     const transactionsRef = firebase.firestore().collection("users").doc(uid).collection("transactions");
 
     const snapshot = await transactionsRef
-      .where("date", ">=", past7DaysString)
+      .where("date", ">=", new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toLocaleDateString('en-CA'))
       .get();
 
-    let todayUnnecessaryExpense = 0;
-    let past7DaysUnnecessaryTotal = 0;
-    const uniqueDates = new Set();
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    const yesterdayString = `${y.getFullYear()}-${(y.getMonth() + 1).toString().padStart(2, '0')}-${y.getDate().toString().padStart(2, '0')}`;
+
+    // ক্যাটাগরি অনুযায়ী আজ ও গতকালের খরচ
+    const byCategory = new Map();
 
     snapshot.forEach(doc => {
       const data = doc.data();
       if (data.type !== "expense") return;
       const date = data.date;
-      if (!date || date > todayString) return;
+      if (date !== todayString && date !== yesterdayString) return;
 
       const amount = Number(data.amount) || 0;
-      const category = data.category || '';
+      const category = data.category || 'অন্যান্য';
 
+      // পুরো শব্দ মিলিয়ে দেখা হয়, যাতে 'চাল'-কে 'চা' ধরা না হয়
+      const words = ` ${category.normalize('NFC').trim().toLowerCase().split(/[\s\/,()&-]+/).join(' ')} `;
       const isUnnecessary = UNNECESSARY_CATEGORIES.some(unc =>
-        category.toLowerCase().includes(unc.toLowerCase())
+        words.includes(` ${unc.normalize('NFC').toLowerCase()} `)
       );
 
-      if (isUnnecessary) {
-        if (date === todayString) {
-          todayUnnecessaryExpense += amount;
-        } else {
-          past7DaysUnnecessaryTotal += amount;
-          uniqueDates.add(date);
-        }
-      }
+      const row = byCategory.get(category) || { category, isUnnecessary, today: 0, yesterday: 0 };
+      if (date === todayString) row.today += amount;
+      else row.yesterday += amount;
+      byCategory.set(category, row);
     });
 
-    const pastDaysCount = uniqueDates.size > 0 ? uniqueDates.size : 1;
-    const averageDailyUnnecessary = past7DaysUnnecessaryTotal / pastDaysCount;
-
-    const warningDiv = document.getElementById('expense-warning-status');
-    if (!warningDiv) return;
-
-    if (todayUnnecessaryExpense > averageDailyUnnecessary && todayUnnecessaryExpense > 0) {
-      const diff = todayUnnecessaryExpense - averageDailyUnnecessary;
-      warningDiv.style.display = 'block';
-      warningDiv.style.background = 'rgba(239, 68, 68, 0.2)';
-
-      warningDiv.innerHTML = `
-        <div class="scroll-text" style="text-align: left;">
-          🚨 <strong>সাবধান!</strong><br>
-          আজকের অপ্রয়োজনীয় খরচ গত ৭ দিনের গড়ের চেয়ে <strong style="color: #ef4444;">${convertToBanglaNumber(Math.round(diff))} ৳</strong> বেশি।<br>
-          <span style="font-size: 0.8rem; opacity: 0.8;">অপ্রয়োজনীয় খরচ কমান!</span>
-        </div>
-      `;
-    } else {
-      warningDiv.style.display = 'none';
-    }
+    renderExpenseSlider([...byCategory.values()].sort((a, b) => b.today - a.today));
 
   } catch (error) {
     console.error("দৈনিক খরচের সতর্কবার্তা চেক করতে সমস্যা:", error);
