@@ -2,7 +2,7 @@
 // sw.js — Service Worker (Crash-Safe Offline)
 // ============================================
 
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const CACHE_NAME = 'expense-tracker-' + CACHE_VERSION;
 
 const LOCAL_ASSETS = [
@@ -36,29 +36,32 @@ const CDN_ASSETS = [
   'https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js'
 ];
 
+// এগুলো ছাড়া অ্যাপ চলে না; একটাও না এলে পুরনো cache-ই থেকে যাবে
+const REQUIRED = [
+  './index.html',
+  './style.css',
+  './main.js',
+  './transactionfrom.js',
+  './firebase-config.js',
+  ...CDN_ASSETS.filter(u => u.includes('firebasejs'))
+];
+
 async function preCache(cache, urls) {
   const results = await Promise.allSettled(
-    urls.map(url =>
-      cache.add(new Request(url, { cache: 'reload' }))
-        .catch(err => {
-          console.warn('⚠️ Cache skip:', url, err.message);
-          throw err;
-        })
-    )
+    urls.map(url => cache.add(new Request(url, { cache: 'reload' })))
   );
-  const ok = results.filter(r => r.status === 'fulfilled').length;
-  console.log(`📦 Cached ${ok}/${urls.length}`);
+  const failed = urls.filter((_, i) => results[i].status === 'rejected');
+  failed.forEach(url => console.warn('⚠️ Cache skip:', url));
+  if (failed.some(url => REQUIRED.includes(url))) {
+    throw new Error('জরুরি ফাইল cache হয়নি');
+  }
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(async (cache) => {
-        await preCache(cache, LOCAL_ASSETS);
-        await preCache(cache, CDN_ASSETS);
-      })
+      .then(cache => preCache(cache, [...LOCAL_ASSETS, ...CDN_ASSETS]))
       .then(() => self.skipWaiting())
-      .catch(err => console.error('❌ Install error:', err))
   );
 });
 
@@ -89,57 +92,31 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('firebaseinstallations.googleapis.com')
   ) return;
 
-  // Navigation — network-first, fallback cache
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then(res => {
-          if (res && res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(async () => {
-          const cached = await caches.match(req);
-          if (cached) return cached;
-          const fallback = await caches.match('./index.html');
-          if (fallback) return fallback;
-          return new Response('অফলাইন', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-        })
-    );
-    return;
-  }
+  // সব ফাইল — আগে cache থেকে (সাথে সাথে খোলে), পেছনে network থেকে আপডেট
+  const isPage = req.mode === 'navigate';
 
-  // firebase-config.js — network-first
-  if (url.pathname.endsWith('firebase-config.js')) {
-    event.respondWith(
-      fetch(req)
-        .then(res => {
-          if (res && res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(req))
-    );
-    return;
-  }
+  const network = fetch(req).then(async res => {
+    if (res && res.ok && !res.redirected) {
+      const clone = res.clone();
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(req, clone).catch(() => {});
+    }
+    return res;
+  }).catch(() => null);
 
-  // বাকি সব — stale-while-revalidate
-  event.respondWith(
-    caches.match(req).then(cached => {
-      const fetchPromise = fetch(req)
-        .then(res => {
-          if (res && res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => null);
-      return cached || fetchPromise.then(res => res || new Response('', { status: 503 }));
-    })
-  );
+  event.waitUntil(network);
+
+  event.respondWith((async () => {
+    const cached = await caches.match(req, { ignoreSearch: isPage });
+    if (cached) return cached;
+
+    const res = await network;
+    if (res) return res;
+
+    if (isPage) {
+      const fallback = await caches.match('./index.html');
+      if (fallback) return fallback;
+    }
+    return new Response('অফলাইন', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  })());
 });
