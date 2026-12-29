@@ -2,7 +2,7 @@
 // sw.js — Service Worker (Crash-Safe Offline)
 // ============================================
 
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const CACHE_NAME = 'expense-tracker-' + CACHE_VERSION;
 
 const LOCAL_ASSETS = [
@@ -11,6 +11,7 @@ const LOCAL_ASSETS = [
   './login.html',
   './style.css',
   './login.css',
+  './utils.js',
   './main.js',
   './dashboard.js',
   './monthday.js',
@@ -40,7 +41,12 @@ const CDN_ASSETS = [
 const REQUIRED = [
   './index.html',
   './style.css',
+  './utils.js',
   './main.js',
+  './monthday.js',
+  './from.js',
+  './dashboard.js',
+  './proflie.js',
   './transactionfrom.js',
   './firebase-config.js',
   ...CDN_ASSETS.filter(u => u.includes('firebasejs'))
@@ -107,7 +113,10 @@ self.addEventListener('fetch', (event) => {
   event.waitUntil(network);
 
   event.respondWith((async () => {
-    const cached = await caches.match(req, { ignoreSearch: isPage });
+    // style.css?v=17.3-এর মতো লিংকও যেন অফলাইনে মেলে
+    const sameOrigin = new URL(req.url).origin === self.location.origin;
+    const cached = await caches.match(req) ||
+      (sameOrigin ? await caches.match(req, { ignoreSearch: true }) : undefined);
     if (cached) return cached;
 
     const res = await network;
