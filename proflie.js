@@ -38,10 +38,10 @@ function updateSidebarUserName(name) {
   userNameDiv.innerHTML = `
     <i class="fas fa-user-circle" style="font-size: 2.2rem; color: var(--primary);"></i>
     <div class="profile-name-row">
-      <strong>${finalName}</strong>
-      <i class="fas fa-sign-in-alt"></i>
+      <strong></strong>
     </div>
   `;
+  userNameDiv.querySelector('strong').textContent = finalName;
 }
 
 async function loadProfileInfo() {
@@ -81,7 +81,6 @@ async function loadProfileInfo() {
         <button id="cancelBtn" style="display:none">বাতিল করুন</button>
       </div>
       <div id="message"></div>
-      <button id="logout-button" class="logout-btn">লগআউট</button>
       <div class="change-password-section">
         <button id="togglePasswordFormBtn">🔐 পাসওয়ার্ড পরিবর্তন করুন</button>
         <div id="passwordForm" style="display: none;">
@@ -189,18 +188,6 @@ async function loadProfileInfo() {
         saveBtn.disabled = false;
         saveBtn.textContent = "সংরক্ষণ করুন";
       }
-    };
-  }
-
-  const logoutBtn = document.getElementById("logout-button");
-  if (logoutBtn) {
-    logoutBtn.onclick = () => {
-      if (!confirm("আপনি কি লগআউট করতে চান?")) return;
-      firebase.auth().signOut()
-        .then(() => { window.location.href = "login.html"; })
-        .catch(err => {
-          if (messageEl) { messageEl.innerText = "লগআউটে সমস্যা: " + err.message; messageEl.style.color = "red"; }
-        });
     };
   }
 
