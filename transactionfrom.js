@@ -165,11 +165,77 @@ function userCol(name) {
 //    - lastTransferredCount ← prevMilestone (শুধু সর্বশেষ ট্রান্সফার হলে)
 // ✅ FIX: Firestore transaction-এ সব read আগে, তারপর সব write
 // ============================================
+// ✅ অফলাইন কিনা: ডাটা শেষ হলেও navigator.onLine true থাকে, তাই server-এ ছোট একটা পরীক্ষা
+async function isServerUnreachable() {
+  if (!navigator.onLine) return true;
+  try {
+    await Promise.race([
+      firebase.firestore().collection("users").doc(currentUser.uid).get({ source: "server" }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000))
+    ]);
+    return false;
+  } catch (e) {
+    return true;
+  }
+}
+
+// ✅ অফলাইন এডিট/ডিলিট: newData না দিলে ডিলিট। আগে ফোনে সেভ হয়, নেট এলে sync হয়
+async function changeTransactionOffline(txRef, newData) {
+  const snap = await txRef.get({ source: "cache" });
+  if (!snap.exists) throw new Error("ট্রানজেকশনটি আর নেই!");
+  const old = snap.data();
+
+  if (old.category === "সঞ্চয় ট্রান্সফার") {
+    throw new Error("সঞ্চয় ট্রান্সফার বদলাতে ইন্টারনেট লাগবে।");
+  }
+  if (newData && old.category === "ওয়ালেট ট্রান্সফার") {
+    throw new Error("ওয়ালেট ট্রান্সফার এন্ট্রি এডিট করা যাবে না।");
+  }
+
+  const deltas = {};
+  const add = (id, d) => { if (id) deltas[id] = (deltas[id] || 0) + d; };
+  const amount = Number(old.amount) || 0;
+
+  if (old.category === "ওয়ালেট ট্রান্সফার") {
+    add(old.fromWalletId, amount);
+    add(old.toWalletId, -amount);
+  } else {
+    add(old.walletId, old.type === "income" ? -amount : amount);
+  }
+  if (newData) add(newData.walletId, newData.type === "income" ? newData.amount : -newData.amount);
+
+  const batch = firebase.firestore().batch();
+
+  for (const [id, delta] of Object.entries(deltas)) {
+    const wallet = await userCol("wallets").doc(id).get({ source: "cache" });
+    if (!wallet.exists) {
+      if (newData && id === newData.walletId) throw new Error("নির্বাচিত ওয়ালেট পাওয়া যায়নি!");
+      continue;
+    }
+    const newBal = (Number(wallet.data().balance) || 0) + delta;
+    if (delta < 0 && newBal < 0) {
+      throw new Error(`পর্যাপ্ত ব্যালেন্স নেই! "${wallet.data().name}"-এ থাকবে ${newBal} ৳`);
+    }
+    batch.update(wallet.ref, { balance: firebase.firestore.FieldValue.increment(delta) });
+  }
+
+  if (newData) {
+    batch.update(txRef, { ...newData, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+  } else {
+    batch.delete(txRef);
+  }
+
+  // await নয়: অফলাইনে commit() নেট না আসা পর্যন্ত শেষ হয় না
+  batch.commit().catch(err => customAlert("Sync-এ সমস্যা: " + err.message));
+}
+
 async function deleteTransactionById(docId) {
   const db = firebase.firestore();
   const walletsCol = userCol("wallets");
   const userRef = firebase.firestore().collection("users").doc(currentUser.uid);
   const txRef = userCol("transactions").doc(docId);
+
+  if (await isServerUnreachable()) return changeTransactionOffline(txRef);
 
   await db.runTransaction(async (tx) => {
     const txSnap = await tx.get(txRef);
@@ -1352,55 +1418,65 @@ async function showFixedOverlay(id) {
     try {
       const walletsCol = userCol("wallets");
 
-      await db.runTransaction(async (tx) => {
-        const freshSnap = await tx.get(docRef);
-        if (!freshSnap.exists) throw new Error("ট্রানজেকশনটি আর নেই!");
-
-        const old = freshSnap.data();
-        if (old.category === "ওয়ালেট ট্রান্সফার") {
-          throw new Error("ওয়ালেট ট্রান্সফার এন্ট্রি এডিট করা যাবে না।");
-        }
-
-        const oldAmount = Number(old.amount) || 0;
-        const oldType = old.type || "expense";
-        const oldWalletId = old.walletId;
-
-        const deltas = {};
-        const add = (wid, d) => { if (wid) deltas[wid] = (deltas[wid] || 0) + d; };
-
-        add(oldWalletId, oldType === "income" ? -oldAmount : oldAmount);
-        add(newWalletId, typeSelect.value === "income" ? newAmount : -newAmount);
-
-        const ids = Object.keys(deltas);
-        const snaps = await Promise.all(ids.map(wid => tx.get(walletsCol.doc(wid))));
-
-        snaps.forEach((snap, i) => {
-          const wid = ids[i];
-          if (!snap.exists) {
-            if (wid === newWalletId) throw new Error("নির্বাচিত ওয়ালেট পাওয়া যায়নি!");
-            return;
-          }
-          const delta = deltas[wid];
-          const newBal = (Number(snap.data().balance) || 0) + delta;
-          if (delta < 0 && newBal < 0) {
-            throw new Error(`পর্যাপ্ত ব্যালেন্স নেই! "${snap.data().name}"-এ থাকবে ${newBal} ৳`);
-          }
-        });
-
-        snaps.forEach((snap, i) => {
-          if (!snap.exists) return;
-          tx.update(snap.ref, { balance: firebase.firestore.FieldValue.increment(deltas[ids[i]]) });
-        });
-
-        tx.update(docRef, {
+      if (await isServerUnreachable()) {
+        await changeTransactionOffline(docRef, {
           date: dateInput.value,
           type: typeSelect.value,
           category: categorySelect.value,
           amount: newAmount,
-          walletId: newWalletId,
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          walletId: newWalletId
         });
-      });
+      } else {
+        await db.runTransaction(async (tx) => {
+          const freshSnap = await tx.get(docRef);
+          if (!freshSnap.exists) throw new Error("ট্রানজেকশনটি আর নেই!");
+
+          const old = freshSnap.data();
+          if (old.category === "ওয়ালেট ট্রান্সফার") {
+            throw new Error("ওয়ালেট ট্রান্সফার এন্ট্রি এডিট করা যাবে না।");
+          }
+
+          const oldAmount = Number(old.amount) || 0;
+          const oldType = old.type || "expense";
+          const oldWalletId = old.walletId;
+
+          const deltas = {};
+          const add = (wid, d) => { if (wid) deltas[wid] = (deltas[wid] || 0) + d; };
+
+          add(oldWalletId, oldType === "income" ? -oldAmount : oldAmount);
+          add(newWalletId, typeSelect.value === "income" ? newAmount : -newAmount);
+
+          const ids = Object.keys(deltas);
+          const snaps = await Promise.all(ids.map(wid => tx.get(walletsCol.doc(wid))));
+
+          snaps.forEach((snap, i) => {
+            const wid = ids[i];
+            if (!snap.exists) {
+              if (wid === newWalletId) throw new Error("নির্বাচিত ওয়ালেট পাওয়া যায়নি!");
+              return;
+            }
+            const delta = deltas[wid];
+            const newBal = (Number(snap.data().balance) || 0) + delta;
+            if (delta < 0 && newBal < 0) {
+              throw new Error(`পর্যাপ্ত ব্যালেন্স নেই! "${snap.data().name}"-এ থাকবে ${newBal} ৳`);
+            }
+          });
+
+          snaps.forEach((snap, i) => {
+            if (!snap.exists) return;
+            tx.update(snap.ref, { balance: firebase.firestore.FieldValue.increment(deltas[ids[i]]) });
+          });
+
+          tx.update(docRef, {
+            date: dateInput.value,
+            type: typeSelect.value,
+            category: categorySelect.value,
+            amount: newAmount,
+            walletId: newWalletId,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        });
+      }
 
       // ✅ সঞ্চয় status রিফ্রেশ
       if (typeof checkTodaySavingFromTransactions === 'function' && currentUser) {
