@@ -235,6 +235,7 @@ function lonefrom() {
             <option value="">যে ওয়ালেটে জমা হবে</option>
           </select>
           <input class="form-input" type="number" id="transferAmount" placeholder="টাকার পরিমাণ" min="1" step="0.01" required>
+          <input class="form-input" type="number" id="transferCharge" placeholder="অন্যান্য চার্জ(সেন্ড মানি,ক্যাশআউট)" min="0" step="0.01">
           <button type="submit" class="form-button btn-purple" id="transferSubmitBtn">ট্রান্সফার করুন</button>
         </form>
 
@@ -1089,7 +1090,11 @@ function lonefrom() {
         const fromId    = fromWalletSelect.value;
         const toId      = toWalletSelect.value;
         const amount    = parseFloat(transferAmount.value);
+        const charge    = parseFloat(document.getElementById("transferCharge").value) || 0;
 
+        if (charge < 0) {
+          return customAlert("চার্জ ঋণাত্মক হতে পারবে না।");
+        }
         if (!date || !fromId || !toId || !Number.isFinite(amount) || amount <= 0) {
           return customAlert("সব ফিল্ড পূরণ করুন এবং সঠিক পরিমাণ দিন।");
         }
@@ -1105,7 +1110,7 @@ function lonefrom() {
         }
 
         const fromBalance = Number(fromWallet.balance) || 0;
-        if (fromBalance < amount) {
+        if (fromBalance < amount + charge) {
           return customAlert(`পর্যাপ্ত ব্যালেন্স নেই! "${fromWallet.name}"-এ আছে ${formatBanglaMoney(fromBalance)} ৳`);
         }
 
@@ -1129,6 +1134,30 @@ function lonefrom() {
 
         const toRef = userRef.collection("wallets").doc(toId);
         batch.update(toRef, { balance: firebase.firestore.FieldValue.increment(amount) });
+
+        // ✅ চার্জ: আলাদা ব্যয় হিসেবে, যে ওয়ালেট থেকে পাঠানো হচ্ছে সেখান থেকে কাটবে
+        if (charge > 0) {
+          let chargeCategory = "অন্যান্য চার্জ(সেন্ড মানি,ক্যাশআউট)";
+          const categoriesRef = userRef.collection("categories");
+          const same = await categoriesRef.where("name", "==", chargeCategory).get();
+
+          if (!same.docs.some(d => d.data().type === "expense")) {
+            const catRef = categoriesRef.doc("transfer_charge");
+            const catSnap = await catRef.get().catch(() => null);
+            if (catSnap && catSnap.exists) chargeCategory = catSnap.data().name; // নাম বদলানো থাকলে সেটাই
+            else batch.set(catRef, { name: chargeCategory, type: "expense", createdAt: new Date().toISOString() });
+          }
+
+          batch.set(userRef.collection("transactions").doc(), {
+            date,
+            type: "expense",
+            category: chargeCategory,
+            amount: charge,
+            walletId: fromId,
+            createdAt: new Date().toISOString()
+          });
+          batch.update(fromRef, { balance: firebase.firestore.FieldValue.increment(-charge) });
+        }
 
         await batch.commit();
         e.target.reset();
