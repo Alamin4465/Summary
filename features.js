@@ -31,6 +31,7 @@
     .fx-pad{display:grid;grid-template-columns:repeat(3,64px);gap:18px;justify-content:center;margin:12px 0;touch-action:none;user-select:none}
     .fx-pad i{width:64px;height:64px;border-radius:50%;border:2px solid var(--glass-border);background:var(--glass-bg);display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;color:#fff}
     .fx-pad i.on{background:#10b981}
+    .fx-pad{position:relative;width:max-content;margin:12px auto}.fx-pad svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
     #fx-toast{position:fixed;left:12px;right:12px;bottom:80px;z-index:99980;background:var(--danger-dark);color:#fff;padding:12px;border-radius:10px;white-space:pre-line;font-weight:600}`;
   document.head.appendChild(style);
 
@@ -206,27 +207,38 @@
     const pad = document.createElement('div');
     pad.className = 'fx-pad';
     pad.innerHTML = [...Array(9)].map((_, i) => `<i data-dot="${i}"></i>`).join('');
-    let path = [], drawing = false;
+    let path = [], drawing = false, points = [];
+    // আঙুলের পথে দাগ
+    const svg = pad.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+    const line = svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'polyline'));
+    Object.entries({ fill: 'none', stroke: '#10b981', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+      .forEach(([k, v]) => line.setAttribute(k, v));
+    const draw = e => {
+      const box = pad.getBoundingClientRect();
+      const tip = e ? [`${e.clientX - box.left},${e.clientY - box.top}`] : [];
+      line.setAttribute('points', points.concat(points.length ? tip : []).join(' '));
+    };
     const add = e => {
       const dot = document.elementFromPoint(e.clientX, e.clientY);
       if (!drawing || !dot || dot.parentNode !== pad || path.includes(dot.dataset.dot)) return;
       path.push(dot.dataset.dot);
       dot.className = 'on';
-      dot.textContent = bn(path.length);
+      points.push(`${dot.offsetLeft + dot.offsetWidth / 2},${dot.offsetTop + dot.offsetHeight / 2}`);
     };
     const end = () => {
       if (!drawing) return;
       drawing = false;
       const result = path.join('');
-      pad.querySelectorAll('i').forEach(d => { d.className = ''; d.textContent = ''; });
+      pad.querySelectorAll('i').forEach(d => { d.className = ''; });
+      points = []; draw();
       if (result) onDone(result, path.length);
     };
     pad.onpointerdown = e => {
-      drawing = true; path = [];
+      drawing = true; path = []; points = [];
       pad.setPointerCapture(e.pointerId);
-      add(e);
+      add(e); draw(e);
     };
-    pad.onpointermove = add;
+    pad.onpointermove = e => { if (drawing) { add(e); draw(e); } };
     pad.onpointerup = pad.onpointercancel = end;
     return pad;
   }
