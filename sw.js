@@ -2,10 +2,11 @@
 // sw.js — Service Worker (Crash-Safe Offline)
 // ============================================
 
-const CACHE_VERSION = 'v15';
+const CACHE_VERSION = 'v21';
 const CACHE_NAME = 'expense-tracker-' + CACHE_VERSION;
 
 const LOCAL_ASSETS = [
+  './features.js',
   './',
   './index.html',
   './login.html',
